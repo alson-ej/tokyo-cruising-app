@@ -10,4 +10,6 @@ const worker = () => {
 const ask = (pcm, progress) => new Promise((resolve, no) => { const id = ++n; wait.set(id, { ok: resolve, no, progress }); worker().postMessage({ id, pcm }, pcm ? [pcm.buffer] : []); });
 export const isReady = () => ok;
 export async function prepare(progress) { await ask(null, progress); ok = true; }
-export async function transcribe(pcm) { const r = await ask(pcm); ok = true; return r.text || ''; }
+// Whisper invents video-caption lines on near-silence; treat those as nothing heard.
+const GHOST = /視聴|動画|チャンネル|ありがとうございました。?$|字幕|おやすみなさい。$/;
+export async function transcribe(pcm) { const r = await ask(pcm); ok = true; const t = (r.text || '').trim(); return GHOST.test(t) && t.length > 8 ? '' : t; }

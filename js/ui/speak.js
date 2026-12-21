@@ -64,7 +64,7 @@ export function answer(box, target, { dunno = true, auto = true } = {}) {
       if (r.error) { prefs.fallback = 'The microphone is blocked, so answers are typed. Allow it in your browser settings to speak.'; closed = true; return answer(box, target, { dunno, auto }).then(resolve); }
       if (!r.pcm) { status(box, 'I didn’t hear anything. Tap the mic and say it.'); return; }
       btn.classList.add('wait'); status(box, 'Checking…');
-      try { const heard = await asr.transcribe(r.pcm); btn.classList.remove('wait'); status(box, ''); judge(score(heard, target), heard); }
+      try { const heard = await asr.transcribe(r.pcm); btn.classList.remove('wait'); if (!heard) { status(box, 'I didn’t catch that. Tap the mic and try again.'); return; } status(box, ''); judge(score(heard, target), heard); }
       catch (e) { console.error(e); btn.classList.remove('wait'); prefs.fallback = 'The speech check stopped working, so answers are typed for now.'; closed = true; answer(box, target, { dunno, auto }).then(resolve); }
     }
     btn.addEventListener('click', () => { audio.unlock(); btn.classList.contains('on') ? ctrl?.abort() : listen(); });
