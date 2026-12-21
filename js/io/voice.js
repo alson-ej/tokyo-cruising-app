@@ -1,0 +1,19 @@
+// Which recording says a line. you: にせ (assets/me), daru: かりん (packed assets/vox), staff roles (assets/staff),
+// kana readings (packed assets/vox). Returns [{url, seg}] or [].
+import { VOXD, VOXK, VOXS } from '../data/vox.js';
+import { ME, STAFF } from '../data/clips.js';
+import { key } from '../core/kana.js';
+export const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16).padStart(8, '0'); };
+const packed = (map, k) => { const v = map[k] && VOXS[map[k]]; return v ? { url: `assets/vox/s${v[0]}.mp3`, seg: [v[1], v[2]] } : null; };
+function one(k, who) {
+  if (who === 'kana') return packed(VOXK, k);
+  if (who === 'daru') return packed(VOXD, k) || (ME.has(k) ? { url: `assets/me/${hash(k)}.mp3` } : null);
+  if (who && who !== 'you' && STAFF.has(k)) return { url: `assets/staff/${hash(k)}.mp3` };
+  return ME.has(k) ? { url: `assets/me/${hash(k)}.mp3` } : packed(VOXD, k);
+}
+export function clips(text, who = 'you') {
+  const whole = one(key(text), who); if (whole) return [whole];
+  const parts = String(text ?? '').split(/[。！？!?、]+/).map(key).filter(Boolean).map(k => one(k, who));
+  return parts.length && parts.every(Boolean) ? parts : [];
+}
+export const realClip = (id, i) => ({ url: `assets/real/${id}-${String(i + 1).padStart(2, '0')}.mp3` });

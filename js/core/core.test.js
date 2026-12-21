@@ -73,3 +73,29 @@ test('backup round trip and garbage', async () => {
   assert.deepEqual(await decode(code), o);
   await assert.rejects(decode('garbage'));
 });
+
+test('state: plan, finish, yesterday recall next day', async () => {
+  const S = await import('./state.js');
+  let s = S.fresh();
+  const plan = S.todayPlan(s, '2027-01-10');
+  assert.ok(plan.length >= 1 && plan[0].kind === 'trip', JSON.stringify(plan));
+  const ref = plan[0], part = S.makePart(ref);
+  assert.equal(part.learn.length, 3);
+  s = S.finish(s, ref, part, part.learn.map(item => ({ item, firstTry: true })), 120, '2027-01-10');
+  assert.equal(s.prog.trip.T1, 1);
+  assert.equal(Object.keys(s.cards).length, 3);
+  const p2 = S.todayPlan(s, '2027-01-11');
+  assert.equal(p2[0].kind, 'recall');
+  assert.equal(S.recallItems(s, 'recall', '2027-01-11').length, 3);
+});
+
+test('course: every lesson and trip part builds; items have clips', async () => {
+  const C = await import('./course.js');
+  const { ME, STAFF } = await import('../data/clips.js');
+  const { key } = await import('./kana.js');
+  let n = 0, missing = [];
+  for (const u of C.TRIP_UNITS) for (let i = 0; i < C.tripChunks(u); i++) { const p = C.tripPart(u, i); n++; p.learn.forEach(x => ME.has(key(x.ja)) || missing.push(x.ja)); p.listen.forEach(x => STAFF.has(key(x.ja)) || missing.push(x.ja)); }
+  for (const u of C.LESSON_UNITS) for (let i = 0; i < C.lessonChunks(u); i++) { const p = C.lessonPart(u, i); n++; [...p.learn, ...p.build].forEach(x => ME.has(key(x.ja)) || missing.push(x.ja)); }
+  assert.ok(n > 60);
+  assert.deepEqual(missing, []);
+});

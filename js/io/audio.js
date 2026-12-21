@@ -1,0 +1,31 @@
+// Sound: recorded clips, effects and music through one AudioContext (works on iPhone after a tap).
+let ac = null, cur = null, turn = 0, musicEl = null;
+const cache = new Map();
+const ctx = () => ac ??= new (window.AudioContext || window.webkitAudioContext)();
+export async function unlock() {
+  const c = ctx(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* old browser */ }
+  if (c.state !== 'running') await c.resume().catch(() => {});
+}
+const load = url => { if (!cache.has(url)) cache.set(url, fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then(b => ctx().decodeAudioData(b)).catch(e => { cache.delete(url); throw e; })); return cache.get(url); };
+export const warm = urls => urls.filter(Boolean).forEach(u => load(u).catch(() => {}));
+export function stop() { turn++; if (cur) { try { cur.stop(); } catch { /* ended */ } cur = null; } }
+// Play a clip; resolves when it ends (or is stopped). seg = [start, len] inside a packed file.
+export async function play(url, { rate = 1, seg = null } = {}) {
+  if (!url) return false; stop(); const me = turn;
+  try {
+    const buf = await load(url); if (me !== turn) return false;
+    const s = ctx().createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; s.connect(ctx().destination); cur = s;
+    const [st, len] = seg || [0, 0];
+    return await new Promise(ok => { s.onended = () => ok(me === turn); len ? s.start(0, st, len) : s.start(0, st); });
+  } catch { return false; }
+}
+export async function sequence(list, gap = 350) { for (const x of list) { const ok = await play(x.url, x); if (!ok) return false; await new Promise(r => setTimeout(r, gap)); } return true; }
+export function sfx(name, vol = 0.5) {
+  if (!ac || ac.state !== 'running') return;
+  load(`assets/sfx/${name}.mp3`).then(b => { const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g).connect(ac.destination); s.start(); }).catch(() => {});
+}
+export function music(on) {
+  if (on) { musicEl ??= Object.assign(new Audio('assets/music/lofi.mp3'), { loop: true, volume: 0.18 }); musicEl.play().catch(() => {}); }
+  else musicEl?.pause();
+}
+export const duck = on => { if (musicEl) musicEl.volume = on ? 0.05 : 0.18; };
