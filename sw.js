@@ -1,0 +1,20 @@
+// Offline: app files are cached on install; sounds, art and the speech model are cached the first time they load.
+const V = 'tc3-v1', SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon.png', 'fonts/ipaexm.woff2', 'fonts/notoserifsc.woff2', 'fonts/sourceserif4.woff2',
+  'js/main.js', 'js/io/db.js', 'js/io/audio.js', 'js/io/mic.js', 'js/io/asr.js', 'js/io/asr-worker.js', 'js/io/voice.js',
+  'js/core/dates.js', 'js/core/check.js', 'js/core/srs.js', 'js/core/queue.js', 'js/core/plan.js', 'js/core/backup.js', 'js/core/state.js', 'js/core/course.js', 'js/core/kana.js', 'js/core/forms.js',
+  'js/data/lessons.js', 'js/data/trip.js', 'js/data/scenes.js', 'js/data/kana.js', 'js/data/vox.js', 'js/data/zh.js', 'js/data/real.js', 'js/data/clips.js',
+  'js/ui/part.js', 'js/ui/speak.js', 'js/ui/scene.js', 'js/ui/fx.js', 'js/ui/icons.js'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('tc3-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url); if (e.request.method !== 'GET') return;
+  const model = /huggingface\.co|hf\.co|cdn\.jsdelivr\.net/.test(u.host);
+  if (u.origin !== location.origin && !model) return;
+  // App code: network first so updates arrive; everything else: cache first.
+  const code = u.origin === location.origin && /\.(js|html|css|webmanifest)$|\/$/.test(u.pathname);
+  e.respondWith(caches.open(V).then(async c => {
+    if (code) { try { const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; } catch { return (await c.match(e.request)) || Response.error(); } }
+    const hit = await c.match(e.request); if (hit) return hit;
+    const r = await fetch(e.request); if (r.ok && (r.type === 'basic' || r.type === 'cors')) c.put(e.request, r.clone()); return r;
+  }));
+});

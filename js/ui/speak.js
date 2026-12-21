@@ -1,0 +1,78 @@
+// One answer: listen hands-free (or type), check it, show what differed. Resolves to {v, heard}.
+import * as mic from '../io/mic.js';
+import * as asr from '../io/asr.js';
+import * as audio from '../io/audio.js';
+import { clips } from '../io/voice.js';
+import { score, verdict, diff } from '../core/check.js';
+import { sameAnswer } from '../core/kana.js';
+import { I, esc } from './icons.js';
+
+export const prefs = { typing: false, fallback: '' };
+const status = (box, t) => { const s = box.querySelector('.status'); if (s) s.textContent = t; };
+
+// Play a line in the right voice. slow = 0.8x for showing what was wrong.
+export async function sayLine(ja, who = 'you', slow = false) {
+  const cs = clips(ja, who); if (!cs.length) return false;
+  return audio.sequence(cs.map(c => ({ ...c, rate: slow ? 0.8 : 1 })), 250);
+}
+
+async function ensureModel(box) {
+  if (asr.isReady()) return true;
+  status(box, 'Getting the speech check ready. First time only, about 75 MB. Wi-Fi is best.');
+  try { await asr.prepare(p => status(box, `Downloading the speech check… ${p}%`)); return true; }
+  catch (e) { console.error(e); prefs.fallback = 'The speech check could not load on this phone, so answers are typed for now.'; return false; }
+}
+
+// target: {ja, kj, kja}. opts: {dunno, who}. Renders into box (the answer area).
+export function answer(box, target, { dunno = true, auto = true } = {}) {
+  return new Promise(resolve => {
+    let ctrl = null, closed = false, tries = 0;
+    const end = r => { if (closed) return; closed = true; ctrl?.abort(); resolve(r); };
+    const typed = prefs.typing || !!prefs.fallback || !mic.usable();
+    box.innerHTML = `
+      ${typed ? `<form class="typing"><input lang="ja" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Type it in Japanese (kana or romaji)" placeholder="kana or romaji"><button class="btn">Check</button></form>`
+        : `<button class="mic" aria-label="Speak"><span class="ring"></span>${I.mic}</button>`}
+      <p class="status" role="status" aria-live="polite">${typed && prefs.fallback ? esc(prefs.fallback) : ''}</p>
+      <div class="out"></div>
+      <div class="row">${dunno ? '<button class="link dk">Don’t know</button>' : ''}${typed ? '' : '<button class="link ty">Can’t talk now</button>'}</div>`;
+    const out = box.querySelector('.out');
+    box.querySelector('.dk')?.addEventListener('click', () => end({ v: 'dunno', heard: '' }));
+    box.querySelector('.ty')?.addEventListener('click', () => { prefs.typing = true; ctrl?.abort(); closed = true; answer(box, target, { dunno, auto }).then(resolve); });
+    const judge = (s, heard) => {
+      const v = verdict(s); tries++;
+      if (v === 'near' && tries < 2) { show('near', heard, 'Close. Once more.'); audio.sfx('tap', .4); return again(); }
+      end({ v: v === 'near' ? 'good' : v, heard, s });
+    };
+    const show = (cls, heard, msg) => {
+      out.innerHTML = `<div class="result ${cls} fade"><b>${esc(msg)}</b><div class="small">Heard: <span class="heard" lang="ja">${esc(heard || '(nothing)')}</span></div><div class="diff" lang="ja">${diff(heard, target.kj || target.ja).map(x => x.ok ? esc(x.c) : `<span class="x">${esc(x.c)}</span>`).join('')}</div></div>`;
+    };
+    const again = () => typed ? box.querySelector('input')?.focus() : listen();
+    if (typed) {
+      const f = box.querySelector('form'), inp = f.querySelector('input');
+      f.addEventListener('submit', e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; const ok = sameAnswer(t, target.ja) || score(t, target) >= .95; inp.value = ''; ok ? end({ v: 'good', heard: t, s: 1 }) : judge(score(t, target), t); });
+      setTimeout(() => inp.focus(), 50); return;
+    }
+    const btn = box.querySelector('.mic');
+    async function listen() {
+      if (closed) return;
+      ctrl?.abort(); ctrl = new AbortController();
+      if (!(await ensureModel(box))) { closed = true; return answer(box, target, { dunno, auto }).then(resolve); }
+      btn.classList.add('on'); status(box, 'Listening… say it'); audio.duck(true);
+      const r = await mic.listen({ signal: ctrl.signal, onStart: () => status(box, 'Listening…'), onLevel: lv => btn.style.setProperty('--lv', lv) });
+      btn.classList.remove('on'); audio.duck(false);
+      if (closed) return;
+      if (r.error) { prefs.fallback = 'The microphone is blocked, so answers are typed. Allow it in your browser settings to speak.'; closed = true; return answer(box, target, { dunno, auto }).then(resolve); }
+      if (!r.pcm) { status(box, 'I didn’t hear anything. Tap the mic and say it.'); return; }
+      btn.classList.add('wait'); status(box, 'Checking…');
+      try { const heard = await asr.transcribe(r.pcm); btn.classList.remove('wait'); status(box, ''); judge(score(heard, target), heard); }
+      catch (e) { console.error(e); btn.classList.remove('wait'); prefs.fallback = 'The speech check stopped working, so answers are typed for now.'; closed = true; answer(box, target, { dunno, auto }).then(resolve); }
+    }
+    btn.addEventListener('click', () => { audio.unlock(); btn.classList.contains('on') ? ctrl?.abort() : listen(); });
+    if (auto) listen(); else status(box, 'Tap the mic and say it');
+  });
+}
+// After a miss: show heard vs target and play the target slowly.
+export function showMiss(box, r, target, who) {
+  box.innerHTML = `<div class="result miss fade"><b>${r.v === 'dunno' ? 'Here it is.' : 'Not quite.'}</b>${r.heard ? `<div class="small">Heard: <span class="heard" lang="ja">${esc(r.heard)}</span></div><div class="diff" lang="ja">${diff(r.heard, target.kj || target.ja).map(x => x.ok ? esc(x.c) : `<span class="x">${esc(x.c)}</span>`).join('')}</div>` : ''}</div>`;
+  return sayLine(target.ja, who, true);
+}

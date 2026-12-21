@@ -16,13 +16,16 @@ export const LESSON_UNITS = UNITS.filter(u => PACKS[u.id]).map(u => u.id);
 export const TRIP_UNITS = TRIP.map(t => t.id);
 
 // An item: what you hear, see and must say.
+// Everyday Japanese writes these in kana; show them that way.
+const KANA_USUAL = [['今日は', 'こんにちは'], ['済みません', 'すみません'], ['有難う', 'ありがとう'], ['下さい', 'ください'], ['真っ直ぐ', 'まっすぐ'], ['ご馳走様', 'ごちそうさま'], ['美味しい', 'おいしい']];
+const plain = s => s ? KANA_USUAL.reduce((a, [k, v]) => a.split(k).join(v), s) : s;
 export function item(ja, en, extra = {}) {
   const w = WORDS[ja], l = LINES[ja];
-  const kj = extra.kj || w?.kj || wordKanji(ja) || kanjiOf(ja);
+  const kj = plain(extra.kj || w?.kj || wordKanji(ja) || kanjiOf(ja));
   return {
     ja, en: en || '', kj: kj !== ja ? kj : '', kja: kanjiAll(ja),
     zh: w?.zh || l?.zh || '', zhSrc: w?.zh ? (w.src === 'jpgramma' ? 'jpgramma' : 'wiktionary') : l?.zh ? 'tatoeba' : '',
-    ex: w?.ex || null, ...extra, id: (extra.type || 'line') + ':' + key(ja),
+    ex: w?.ex || null, ...extra, kj: kj !== ja ? kj : "", id: (extra.type || 'line') + ':' + key(ja),
   };
 }
 
