@@ -2,6 +2,7 @@
 import * as audio from '../io/audio.js';
 import { realClip } from '../io/voice.js';
 import { REAL } from '../data/real.js';
+import { WORDS, LINES } from '../data/zh.js';
 import { answer } from './speak.js';
 import { cheer, oops } from './fx.js';
 import { I, esc } from './icons.js';
@@ -11,7 +12,13 @@ export const face = (sc, w) => w === 'y' ? 'assets/cast/me-calm.webp' : w === 'd
 const who = (sc, w) => w === 'y' ? 'You' : w === 'a' ? 'Announcement' : w === 'd' ? 'Daru' : { konbini: 'Clerk', station: 'Station staff', directions: 'Station staff', cafe: 'Barista', restaurant: 'Staff', hotel: 'Front desk' }[sc.id] || 'Staff';
 const ACT = { konbini: 'konbini-scan', station: 'station-whistle', directions: 'station-guide', cafe: 'cafe-latte', restaurant: 'cafe-serve', hotel: 'hotel-key' };
 const pic = sc => ACT[sc.id] ? `assets/cast/${ACT[sc.id]}.webp` : 'assets/daru/b/happy.webp';
-const row = (sc, [w, ja, en], i, hide = false) => `<div class="msg ${w}" data-i="${i}"><img alt="" src="${face(sc, w)}"><div class="b2"><small>${who(sc, w)}</small><span class="ja" lang="ja">${hide ? '…' : esc(ja)}</span><small>${esc(en)}</small></div></div>`;
+// Chinese under the English; hidden on your own lines in practice so it doesn't give the answer away.
+const zhHtml = ja => {
+  const zh = WORDS[ja]?.zh || LINES[ja]?.zh; if (!zh) return '';
+  const draft = !WORDS[ja]?.zh && LINES[ja]?.src === 'draft';
+  return `<small lang="zh-Hans">${esc(zh)}${draft ? '<span class="badge draft" title="Drafted, not yet checked by a native speaker">DRAFT</span>' : ''}</small>`;
+};
+const row = (sc, [w, ja, en], i, hide = false) => `<div class="msg ${w}" data-i="${i}"><img alt="" src="${face(sc, w)}"><div class="b2"><small>${who(sc, w)}</small><span class="ja" lang="ja">${hide ? '…' : esc(ja)}</span><small>${esc(en)}</small>${hide ? '' : zhHtml(ja)}</div></div>`;
 
 // Plays the whole scene; returns a stop function.
 export function playScene(box, sc) {

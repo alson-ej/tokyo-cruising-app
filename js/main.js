@@ -139,6 +139,7 @@ function daruTab() {
         <li>Voices: AivisSpeech — かりん, まお, ほのか, コハク, にせ, fumifumi (AivisHub, ACML 1.0)</li>
         <li>Speech check: Whisper base (OpenAI, MIT) via Transformers.js</li>
         <li>Chinese meanings: Chinese Wiktionary via kaikki.org (CC BY-SA 4.0), converted with OpenCC</li>
+        <li>Draft Chinese meanings (marked DRAFT) are drafted for review and not yet checked by a native speaker</li>
         <li>Example sentences: Tatoeba (CC BY 2.0 FR)</li>
         <li>Grammar: Tae Kim’s Japanese Grammar Guide, Chinese translation jpgramma (CC BY-NC-SA)</li>
         <li>Fonts: IPAex Mincho (IPA Font License), Noto Serif SC and Source Serif 4 (SIL OFL)</li>

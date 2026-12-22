@@ -15,7 +15,7 @@ import { fourPanels } from '../core/manga.js';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const svgc = (s, w = 20) => s.replace('<svg', `<svg width="${w}" height="${w}" fill="currentColor"`);
 export const ruby = x => x.kj && /[一-龯]/.test(x.kj) && !x.ja.includes(' ') && x.ja.length <= 12 ? `<ruby>${esc(x.kj)}<rt>${esc(x.ja)}</rt></ruby>` : esc(x.kj && /[一-龯]/.test(x.kj) ? x.kj : x.ja);
-export const meaning = x => x.zh ? `<span lang="zh-Hans">${esc(x.zh)}</span>` : `<span class="en">${esc(x.en)}</span><span class="badge" title="No human Chinese source yet">EN</span>`;
+export const meaning = x => x.zh ? `<span lang="zh-Hans">${esc(x.zh)}</span>${x.zhSrc === 'draft' ? '<span class="badge draft" title="Drafted, not yet checked by a native speaker">DRAFT</span>' : ''}` :`<span class="en">${esc(x.en)}</span><span class="badge" title="No human Chinese source yet">EN</span>`;
 const size = x => (x.kj || x.ja).length > 9 ? 's' : '';
 const SFX = ['ザワザワ', 'ドキッ', 'ニコッ', 'キラッ'];
 

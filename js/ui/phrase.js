@@ -8,11 +8,10 @@ import { sayLine } from './speak.js';
 import { DARU } from './fx.js';
 import { I, esc } from './icons.js';
 
-const zhOf = ja => WORDS[ja]?.zh || LINES[ja]?.zh || '';
-// Same convention as lessons: human Chinese when we have it, otherwise English marked EN.
+// Same convention as lessons: human Chinese when we have it, a DRAFT badge for drafted meanings, otherwise English marked EN.
 const meaning = (ja, en) => {
-  const zh = zhOf(ja);
-  if (zh) return `<span lang="zh-Hans">${esc(zh)}</span>`;
+  const zh = WORDS[ja]?.zh || LINES[ja]?.zh || '', draft = !WORDS[ja]?.zh && LINES[ja]?.src === 'draft';
+  if (zh) return `<span lang="zh-Hans">${esc(zh)}</span>${draft ? '<span class="badge draft" title="Drafted, not yet checked by a native speaker">DRAFT</span>' : ''}`;
   return en ? `<span class="en">${esc(en)}</span><span class="badge" title="No human Chinese source yet">EN</span>` : '';
 };
 // English for a reply line, taken from the matching "you say" line anywhere in the trip.

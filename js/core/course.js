@@ -24,7 +24,7 @@ export function item(ja, en, extra = {}) {
   const kj = plain(extra.kj || w?.kj || wordKanji(ja) || kanjiOf(ja));
   return {
     ja, en: en || '', kj: kj !== ja ? kj : '', kja: kanjiAll(ja),
-    zh: w?.zh || l?.zh || '', zhSrc: w?.zh ? (w.src === 'jpgramma' ? 'jpgramma' : 'wiktionary') : l?.zh ? 'tatoeba' : '',
+    zh: w?.zh || l?.zh || '', zhSrc: w?.zh ? (w.src === 'jpgramma' ? 'jpgramma' : 'wiktionary') : l?.zh ? (l.src === 'draft' ? 'draft' : 'tatoeba') : '',
     ex: w?.ex || null, ...extra, kj: kj !== ja ? kj : "", id: (extra.type || 'line') + ':' + key(ja),
   };
 }

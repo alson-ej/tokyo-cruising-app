@@ -116,6 +116,7 @@ body.in-part main { padding-bottom: 0; }
 .bub .ex { margin-top: 6px; font-size: 14px; font-weight: 700; color: #3f4a40; }
 @keyframes pop { from { transform: scale(.94); opacity: 0; } }
 .badge { font: 400 12px var(--pop); letter-spacing: .04em; color: var(--paper); background: var(--sage); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: .2em; }
+.badge.draft { background: var(--ink); }
 .mean .en { font-family: var(--ui); }
 
 /* The answer strip at the bottom of the panel */
