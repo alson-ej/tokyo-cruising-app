@@ -1,2 +1,2 @@
 { "name": "Tokyo Cruising", "short_name": "Cruising", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#E6EADC", "theme_color": "#2F4A37",
-  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }] }
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }, { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }] }
