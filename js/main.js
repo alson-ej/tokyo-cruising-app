@@ -8,6 +8,7 @@ import { nextParts, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks, totals }
 import { TRIP } from './data/trip.js';
 import { PACKS } from './data/lessons.js';
 import { REAL } from './data/real.js';
+import { tokyoMap } from './ui/tokyomap.js';
 import { runPart } from './ui/part.js';
 import { sceneList, sceneView } from './ui/scene.js';
 import { prefs } from './ui/speak.js';
@@ -98,7 +99,9 @@ function map() {
   main.innerHTML = `<section class="head y"><div class="kata" lang="ja" aria-hidden="true">ちず</div><p>Only what you can say from memory on 3 different days counts.</p><img alt="" src="${DARU('b', 'go')}"></section>
     <section class="sheet">
       <div class="track"><h3>Trip phrases <span>${kt} / ${tot.trip}</span></h3><div class="bar2"><i style="width:${kt / tot.trip * 100}%"></i></div>
-      <div class="stops">${TRIP_UNITS.map(u => stop(u, TRIP.find(t => t.id === u).title, st.prog.trip[u] || 0, tripChunks(u))).join('')}</div></div>
+      ${tokyoMap(TRIP_UNITS.map(u => { const d = st.prog.trip[u] || 0, of = tripChunks(u); return { label: TRIP.find(t => t.id === u).title, state: d >= of ? 'on' : d ? 'half' : '' }; }), REAL.map(s => ({ id: s.id, title: s.title, on: !!(st.scenes || {})[s.id] })))}
+      <div class="stops num">${TRIP_UNITS.map((u, i) => stop(u, `${i + 1}  ${TRIP.find(t => t.id === u).title}`, st.prog.trip[u] || 0, tripChunks(u))).join('')}</div>
+      <p class="maplegend"><span class="lg on"></span>Done <span class="lg half"></span>Started <span class="lg"></span>Not yet <span class="lg pin"></span>Scene practised</p></div>
       <div class="track"><h3>Lesson words <span>${kl} / ${tot.lesson}</span></h3><div class="bar2"><i style="width:${kl / tot.lesson * 100}%"></i></div>
       <div class="stops">${LESSON_UNITS.map((u, i) => stop(u, `${i + 1}. ${PACKS[u].title}`, st.prog.lesson[u] || 0, lessonChunks(u))).join('')}</div></div>
       <div class="track"><h3>Scenes practised <span>${Object.keys(st.scenes || {}).length} / ${REAL.length}</span></h3>

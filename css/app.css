@@ -265,3 +265,35 @@ body.in-part nav.tabs { display: none; }
 
 @media (min-width: 700px) { body { display: grid; place-items: center; } #app { width: 430px; min-height: min(900px, 100dvh); border-radius: 36px; overflow: hidden; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: opacity .2s !important; } .pan { transform: none; } }
+
+/* Tokyo map */
+.tmap { display: block; width: 100%; height: auto; margin: 10px 0 4px; border: 2px solid var(--ink); border-radius: 18px; background: var(--paper); }
+.tmap .land { fill: #F3F1E4; }
+.tmap .sea { fill: #D3DFD2; }
+.tmap .wave { fill: none; stroke: #A9BFA9; stroke-width: 1.4; }
+.tmap .river { fill: none; stroke: #C2D3C0; stroke-width: 7; stroke-linecap: round; }
+.tmap .park { fill: var(--lichen); opacity: .55; }
+.tmap .area { font: 600 11px/1 system-ui, sans-serif; fill: var(--sage); letter-spacing: .02em; }
+.tmap .sea-t { fill: var(--moss); }
+.tmap .loop { fill: none; stroke: var(--fern); stroke-width: 9; opacity: .35; }
+.tmap .route { fill: none; stroke: var(--moss); stroke-width: 4; stroke-linejoin: round; stroke-dasharray: 2 7; stroke-linecap: round; }
+.tmap .stn .ring { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5; }
+.tmap .no { font: 800 12px/1 system-ui, sans-serif; fill: var(--ink); }
+.tmap .stn.half .ring { fill: var(--lichen); }
+.tmap .stn.on .no { fill: var(--paper); }
+.tmap .stn.on .ring { fill: var(--moss); stroke: var(--moss); }
+.tmap .nm { font: 800 13px/1 system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #F3F1E4; stroke-width: 4px; }
+.tmap .kj { font: 500 11px/1 system-ui, sans-serif; fill: var(--moss); paint-order: stroke; stroke: #F3F1E4; stroke-width: 4px; }
+.tmap .pin path { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.tmap .pin .hole { fill: var(--ink); }
+.tmap .pin.on path { fill: var(--moss); stroke: var(--moss); }
+.tmap .pin.on .hole { fill: var(--paper); }
+.tmap .pl { font: 600 10.5px/1 system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #F3F1E4; stroke-width: 3.5px; }
+.tmap .compass path { fill: var(--ink); }
+.tmap .compass text { font: 700 11px system-ui, sans-serif; fill: var(--ink); }
+.maplegend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--moss); margin: 4px 0 0; }
+.maplegend .lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); margin-right: -6px; vertical-align: -2px; }
+.maplegend .lg.on { background: var(--moss); border-color: var(--moss); }
+.maplegend .lg.half { background: var(--lichen); }
+.maplegend .lg.pin { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--moss); border-color: var(--moss); }
+.stops.num { margin-top: 8px; white-space: pre; }

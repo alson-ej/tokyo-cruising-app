@@ -1,9 +1,9 @@
 // Offline: app files are cached on install; sounds, art and the speech model are cached the first time they load.
-const V = 'tc3-v4', SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon.png', 'fonts/ipaexm.woff2', 'fonts/notoserifsc.woff2', 'fonts/sourceserif4.woff2',
+const V = 'tc3-v5', SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon.png', 'fonts/ipaexm.woff2', 'fonts/notoserifsc.woff2', 'fonts/sourceserif4.woff2',
   'js/main.js', 'js/io/db.js', 'js/io/audio.js', 'js/io/mic.js', 'js/io/asr.js', 'js/io/asr-worker.js', 'js/io/voice.js',
   'js/core/dates.js', 'js/core/check.js', 'js/core/srs.js', 'js/core/queue.js', 'js/core/plan.js', 'js/core/backup.js', 'js/core/state.js', 'js/core/course.js', 'js/core/kana.js', 'js/core/forms.js',
   'js/data/lessons.js', 'js/data/trip.js', 'js/data/scenes.js', 'js/data/kana.js', 'js/data/vox.js', 'js/data/zh.js', 'js/data/real.js', 'js/data/clips.js',
-  'js/ui/part.js', 'js/ui/speak.js', 'js/ui/scene.js', 'js/ui/fx.js', 'js/ui/icons.js', 'js/ui/art.js', 'js/ui/cast.js', 'js/core/manga.js'];
+  'js/ui/part.js', 'js/ui/speak.js', 'js/ui/scene.js', 'js/ui/fx.js', 'js/ui/icons.js', 'js/ui/art.js', 'js/ui/cast.js', 'js/core/manga.js', 'js/ui/tokyomap.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('tc3-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
