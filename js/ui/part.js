@@ -26,7 +26,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   root.innerHTML = `<div class="bar"><button class="sq x" aria-label="Leave this part">${svgc(I.x)}</button><div class="meter"><i></i><span>${esc(part.title)}</span></div></div><div class="body" style="flex:1;display:flex;flex-direction:column"></div>`;
   const body = root.querySelector('.body'), meter = root.querySelector('.meter i');
   const total = (part.tip ? 1 : 0) + part.learn.length * 3 + part.build.length + part.listen.length + 1 || 1; let doneSteps = 0;
-  const step = () => { doneSteps++; meter.style.width = Math.min(100, doneSteps / total * 100) + '%'; };
+  const step = () => { doneSteps++; meter.style.transform = `scaleX(${Math.min(1, doneSteps / total)})`; };
   const mark = (item, ok) => { const k = item.id || key(item.ja); if (!results.has(k)) results.set(k, { item, firstTry: ok }); else if (!ok) results.get(k).firstTry = false; };
   // One manga panel: the other person, you, and Daru chiming in. Returns the answer box.
   // trip: staff on the right, you on the left, Daru in a small cut-in. lesson: Daru is the one you talk to.
@@ -173,7 +173,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
 
   async function done() {
     const all = [...results.values()], good = all.filter(r => r.firstTry).length;
-    audio.sfx('done', .5); meter.style.width = '100%';
+    audio.sfx('done', .5); meter.style.transform = 'scaleX(1)';
     root.querySelector('.bar').remove();
     body.innerHTML = `<section class="fin"><h1 lang="ja">やった！</h1><div class="hero-img"><img alt="" src="${DARU(outfit, 'cheer')}"></div>
       <div class="res"><div class="nums"><div><b>${good}</b>first try</div><div><b>${all.length - good}</b>back tomorrow</div><div><b>${Math.max(1, Math.round((Date.now() - t0) / 60000))}</b>min</div></div>
