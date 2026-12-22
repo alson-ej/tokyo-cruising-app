@@ -13,6 +13,9 @@ import { sceneList, sceneView } from './ui/scene.js';
 import { prefs } from './ui/speak.js';
 import { toast, DARU } from './ui/fx.js';
 import { I, esc } from './ui/icons.js';
+import { CITY, TRAIN } from './ui/art.js';
+import { partner, flat } from './ui/cast.js';
+import { STORY } from './ui/cast.js';
 
 const main = document.querySelector('main'), tabs = document.querySelector('nav.tabs');
 let st = S.migrate(await db.load());
@@ -27,28 +30,39 @@ function daruLine() {
   if (t >= TRIP_START && t <= TRIP_END) return `We're in Tokyo! Use the Scenes tab before you walk into a shop.`;
   if (log.done.length && !nextUp()) return `All done for today. Sleep on it — tomorrow I'll check what stuck.`;
   if (y) return `${hi}${name ? ' ' + name : ''}! ${y} words from yesterday first. No peeking — say them from memory.`;
-  if (toTrip > 0 && toTrip <= 60) return `${toTrip} days until Tokyo. Every phrase you can say out loud is one less panic at the counter.`;
+  if (toTrip > 0 && toTrip <= 60) return `Every phrase you can say out loud is one less panic at the counter. Let’s go!`;
   return `${hi}${name ? ' ' + name : ''}! Twenty minutes with me. Out loud, okay?`;
 }
 
 /* ---- Today ---- */
 function plan() {
   let p = S.dayLog(st).plan;
-  if (!p) { p = S.todayPlan(st); st = S.withPlan(st, p); save(); }
+  if (p && !S.dayLog(st).pv) p = null; // plans made before parts were kept in order
+  if (!p) { st = S.withPlan({ ...st, log: { ...st.log, [now()]: { ...S.dayLog(st), plan: null } } }, null); p = S.todayPlan(st); st = S.withPlan(st, p); st.log[now()].pv = 2; save(); }
   return p;
 }
 const isDone = x => S.dayLog(st).done.includes(S.partKey(x));
 const nextUp = () => plan().find(x => !isDone(x));
+function cardArt(x, i) {
+  if (x.kind === 'trip') return partner(x, x.node).src;
+  if (x.kind === 'lesson') return DARU('a', ['cheer', 'go', 'happy', 'tease'][(x.node + i) % 4]);
+  if (x.kind === 'recall') return DARU('b', 'tease');
+  return DARU('b', 'listen');
+}
 function today() {
-  const p = plan(), log = S.dayLog(st), next = nextUp(), mins = Math.round(log.sec / 60);
-  main.innerHTML = `<section class="stage"><p class="kicker">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-    <h1>Today</h1><p class="line">${esc(daruLine())}</p><img class="daru" alt="Daru" src="${DARU('b', next ? 'idle' : 'cheer')}"></section>
-    <section class="sheet"><div class="cards">${p.map((x, i) => `<button class="part ${isDone(x) ? 'done' : x === next ? 'next' : ''}" data-i="${i}"><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small><span class="min">${x.min} min</span></button>`).join('') || '<p>Nothing planned. Tap Keep going.</p>'}</div>
-    <p class="note">${mins ? `${mins} min today. ` : ''}${next ? '' : 'Today’s plan is done.'}</p>
-    <div class="row" style="margin-top:.75rem">${next ? `<button class="btn wide start">Start: ${esc(next.title)}</button>` : ''}<button class="btn line more">Keep going</button></div></section>`;
-  main.querySelectorAll('.part').forEach(b => b.onclick = () => open(p[+b.dataset.i]));
+  const p = plan(), log = S.dayLog(st), next = nextUp(), mins = Math.round(log.sec / 60), toTrip = daysBetween(now(), TRIP_START);
+  main.innerHTML = `<section class="hero">${CITY}${TRAIN}<div class="kata" lang="ja" aria-hidden="true">トー<br>キョー</div>
+      ${toTrip > 0 ? `<div class="days"><b>${toTrip}</b>days to<br>Tokyo</div>` : ''}
+      <button class="sq mus" aria-label="Music" aria-pressed="${!!st.music}">${I.sound.replace('<svg', '<svg fill="currentColor"')}</button>
+      <img class="daru" alt="Daru" src="${DARU('b', next ? 'idle' : 'cheer')}"></section>
+    <p class="talk">${esc(daruLine())}</p>
+    <div class="wrap"><div class="cards">${p.map((x, i) => `<button class="card ${x.kind} ${isDone(x) ? 'done' : x === next ? 'next' : ''}" data-i="${i}"><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small><span class="n">${x.min} min</span><img alt="" src="${cardArt(x, i)}"></button>`).join('')}</div></div>
+    <div class="dock">${next ? `<button class="btn wide start">${I.play.replace('<svg', '<svg fill="currentColor"')} Start: ${esc(next.title)}</button>` : ''}<button class="btn line wide more">Keep going</button></div>
+    <p class="note">${mins ? `${mins} min today. ` : ''}${next ? '' : 'Today’s plan is done!'}</p>`;
+  main.querySelectorAll('.card').forEach(b => b.onclick = () => open(p[+b.dataset.i]));
   main.querySelector('.start')?.addEventListener('click', () => open(next));
   main.querySelector('.more').onclick = keepGoing;
+  main.querySelector('.mus').onclick = e => { st = { ...st, music: !st.music }; save(); audio.unlock(); audio.music(st.music); e.currentTarget.setAttribute('aria-pressed', st.music); };
 }
 function keepGoing() {
   const log = S.dayLog(st);
@@ -68,7 +82,7 @@ async function open(ref) {
     part = { title: ref.title, sub: `${items.length} from memory`, tip: null, learn: items.map(c => ({ ...c, isNew: false })), build: [], listen: [], manga: null, scene: null };
   } else part = S.makePart(ref);
   if (!part) { st = markDone(ref); save(); return route(); }
-  const r = await runPart(main, part, { outfit: ref.kind === 'lesson' ? 'a' : 'b' });
+  const r = await runPart(main, part, { outfit: ref.kind === 'lesson' ? 'a' : 'b', ref });
   // Keep what was answered even if you left early; only a finished part moves you on.
   st = S.finish(st, r.complete ? ref : { kind: 'none' }, part, r.results, r.sec);
   if (r.complete) st = markDone(ref);
@@ -81,22 +95,22 @@ function map() {
   const known = new Set(Object.values(st.cards).filter(S.isKnown).map(c => c.id)), tot = totals();
   const kt = [...known].filter(i => i.startsWith('phrase:')).length, kl = [...known].filter(i => i.startsWith('word:')).length;
   const stop = (u, label, done, of) => `<span class="${done >= of ? 'on' : done ? 'half' : ''}" title="${esc(label)}">${esc(label)}</span>`;
-  main.innerHTML = `<section class="stage"><p class="kicker">Only what you can say from memory on 3 different days counts.</p><h1>Map</h1><img class="daru" alt="" src="${DARU('b', 'go')}"></section>
+  main.innerHTML = `<section class="head y"><div class="kata" lang="ja" aria-hidden="true">ちず</div><p>Only what you can say from memory on 3 different days counts.</p><img alt="" src="${DARU('b', 'go')}"></section>
     <section class="sheet">
-      <div class="track"><h3>Trip phrases <span>${kt} / ${tot.trip}</span></h3><div class="bar"><i style="width:${kt / tot.trip * 100}%"></i></div>
+      <div class="track"><h3>Trip phrases <span>${kt} / ${tot.trip}</span></h3><div class="bar2"><i style="width:${kt / tot.trip * 100}%"></i></div>
       <div class="stops">${TRIP_UNITS.map(u => stop(u, TRIP.find(t => t.id === u).title, st.prog.trip[u] || 0, tripChunks(u))).join('')}</div></div>
-      <div class="track"><h3>Lesson words <span>${kl} / ${tot.lesson}</span></h3><div class="bar"><i style="width:${kl / tot.lesson * 100}%"></i></div>
+      <div class="track"><h3>Lesson words <span>${kl} / ${tot.lesson}</span></h3><div class="bar2"><i style="width:${kl / tot.lesson * 100}%"></i></div>
       <div class="stops">${LESSON_UNITS.map((u, i) => stop(u, `${i + 1}. ${PACKS[u].title}`, st.prog.lesson[u] || 0, lessonChunks(u))).join('')}</div></div>
       <div class="track"><h3>Scenes practised <span>${Object.keys(st.scenes || {}).length} / ${REAL.length}</span></h3>
       <div class="stops">${REAL.map(s => `<span class="${(st.scenes || {})[s.id] ? 'on' : ''}">${esc(s.title)}</span>`).join('')}</div></div>
-      <p class="note">Learning now: ${Object.values(st.cards).filter(c => !S.isKnown(c)).length} · Known: ${known.size}</p>
+      <p class="small">Learning now: ${Object.values(st.cards).filter(c => !S.isKnown(c)).length} · Known: ${known.size}</p>
     </section>`;
 }
 
 /* ---- Daru tab ---- */
 const FACES = ['assets/daru/b/idle.webp', 'assets/daru/b/happy.webp', 'assets/daru/a/cheer.webp', 'assets/daru/b/tease.webp', 'assets/cast/me-calm.webp', 'assets/cast/me-happy.webp', 'assets/cast/konbini-happy.webp', 'assets/cast/station-calm.webp'];
 function daruTab() {
-  main.innerHTML = `<section class="stage"><p class="kicker">Your guide</p><h1>${esc(st.name || 'Daru')}</h1><p class="line">${esc(daruLine())}</p><img class="daru" alt="" src="${DARU('b', 'happy')}"></section>
+  main.innerHTML = `<section class="head"><div class="kata" aria-hidden="true">${esc(st.name || 'Daru')}</div><img alt="" src="${DARU('b', 'happy')}"></section><p class="talk">${esc(daruLine())}</p>
     <section class="sheet">
       <div class="set"><label>Her name <input type="text" class="nm" value="${esc(st.name || 'Daru')}" maxlength="20" style="max-width:55%"></label>
       <label>Your name <input type="text" class="you" value="${esc(st.you || '')}" maxlength="20" placeholder="optional" style="max-width:55%"></label></div>
