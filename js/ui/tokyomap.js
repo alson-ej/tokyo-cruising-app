@@ -20,13 +20,13 @@ export function tokyoMap(trip, scenes) {
   const stations = STN.map(([x, y, n, k, side], i) => {
     const t = trip[i] || { state: '', label: n }, top = side === 't';
     const tx = top ? x : side === 'l' ? x - 14 : x + 14, a = top ? 'middle' : side === 'l' ? 'end' : 'start', ty = top ? y - 30 : y - 2;
-    return `<g class="stn ${t.state}"><title>${i + 1}. ${n}: ${esc(t.label)}</title>
+    return `<g class="stn ${t.state}" data-stn="${i}" role="button" tabindex="0" aria-label="${i + 1}. ${n}: ${esc(t.label)}"><title>${i + 1}. ${n}: ${esc(t.label)}</title>
       <circle cx="${x}" cy="${y}" r="11" class="ring"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" class="no">${i + 1}</text>
       <text x="${tx}" y="${ty}" text-anchor="${a}" class="nm">${n}</text>
       <text x="${tx}" y="${ty + 13}" text-anchor="${a}" class="kj" lang="ja">${k}</text></g>`;
   }).join('');
   const pins = scenes.map(s => { const p = PIN[s.id]; if (!p) return '';
-    return `<g class="pin ${s.on ? 'on' : ''}" transform="translate(${p[0]} ${p[1]})"><title>${esc(s.title)}</title>
+    return `<g class="pin ${s.on ? 'on' : ''}" transform="translate(${p[0]} ${p[1]})" data-pin="${s.id}" role="button" tabindex="0" aria-label="${esc(s.title)}"><title>${esc(s.title)}</title>
       <path d="M0 0 C-7 -9 -9 -13 -9 -17 A9 9 0 1 1 9 -17 C9 -13 7 -9 0 0Z"/><circle cy="-17" r="3.4" class="hole"/><text y="12" text-anchor="middle" class="pl">${SHORT[s.id]}</text></g>`; }).join('');
   return `<svg class="tmap" viewBox="0 0 380 440" role="img" aria-label="Map of Tokyo showing your progress">
     <defs><pattern id="wv" width="22" height="10" patternUnits="userSpaceOnUse"><path d="M0 6 q5.5 -5 11 0 t11 0" class="wave"/></pattern></defs>

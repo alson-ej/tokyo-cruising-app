@@ -4,13 +4,14 @@ import * as audio from './io/audio.js';
 import { day, daysBetween, TRIP_START, TRIP_END } from './core/dates.js';
 import * as S from './core/state.js';
 import { encode, decode } from './core/backup.js';
-import { nextParts, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks, totals } from './core/course.js';
+import { nextParts, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks, totals, tripPart } from './core/course.js';
 import { TRIP } from './data/trip.js';
 import { PACKS } from './data/lessons.js';
 import { REAL } from './data/real.js';
 import { tokyoMap } from './ui/tokyomap.js';
 import { runPart } from './ui/part.js';
 import { sceneList, sceneView } from './ui/scene.js';
+import { phraseList } from './ui/phrase.js';
 import { prefs } from './ui/speak.js';
 import { toast, DARU } from './ui/fx.js';
 import { I, esc } from './ui/icons.js';
@@ -28,7 +29,7 @@ const now = () => day();
 function daruLine() {
   const t = now(), toTrip = daysBetween(t, TRIP_START), y = S.yesterdayItems(st).length, log = S.dayLog(st), h = new Date().getHours(), name = st.you || '';
   const hi = h < 11 ? 'Morning' : h < 18 ? 'Hey' : 'Evening';
-  if (t >= TRIP_START && t <= TRIP_END) return `We're in Tokyo! Use the Scenes tab before you walk into a shop.`;
+  if (t >= TRIP_START && t <= TRIP_END) return `We're in Tokyo! Open the phrasebook before you walk into a shop.`;
   if (log.done.length && !nextUp()) return `All done for today. Sleep on it — tomorrow I'll check what stuck.`;
   if (y) return `${hi}${name ? ' ' + name : ''}! ${y} words from yesterday first. No peeking — say them from memory.`;
   if (toTrip > 0 && toTrip <= 60) return `Every phrase you can say out loud is one less panic at the counter. Let’s go!`;
@@ -52,13 +53,14 @@ function cardArt(x, i) {
 }
 function today() {
   const p = plan(), log = S.dayLog(st), next = nextUp(), mins = Math.round(log.sec / 60), toTrip = daysBetween(now(), TRIP_START);
+  const inTrip = now() >= TRIP_START && now() <= TRIP_END; // trip week: offer the phrasebook on Today
   main.innerHTML = `<section class="hero">${CITY}${TRAIN}<div class="kata" lang="ja" aria-hidden="true">トー<br>キョー</div>
       ${toTrip > 0 ? `<div class="days"><b>${toTrip}</b>days to<br>Tokyo</div>` : ''}
       <button class="sq mus" aria-label="Music" aria-pressed="${!!st.music}">${I.sound.replace('<svg', '<svg fill="currentColor"')}</button>
       <img class="daru" alt="Daru" src="${DARU('b', next ? 'idle' : 'cheer')}"></section>
     <p class="talk">${esc(daruLine())}</p>
     <div class="wrap"><div class="cards">${p.map((x, i) => `<button class="card ${x.kind} ${isDone(x) ? 'done' : x === next ? 'next' : ''}" data-i="${i}"><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small><span class="n">${x.min} min</span><img alt="" src="${cardArt(x, i)}"></button>`).join('')}</div></div>
-    <div class="dock">${next ? `<button class="btn wide start">${I.play.replace('<svg', '<svg fill="currentColor"')} Start: ${esc(next.title)}</button>` : ''}<button class="btn line wide more">Keep going</button></div>
+    <div class="dock">${inTrip ? `<a class="btn soft wide" href="#phrases">Trip phrasebook</a>` : ''}${next ? `<button class="btn wide start">${I.play.replace('<svg', '<svg fill="currentColor"')} Start: ${esc(next.title)}</button>` : ''}<button class="btn line wide more">Keep going</button></div>
     <p class="note">${mins ? `${mins} min today. ` : ''}${next ? '' : 'Today’s plan is done!'}</p>`;
   main.querySelectorAll('.card').forEach(b => b.onclick = () => open(p[+b.dataset.i]));
   main.querySelector('.start')?.addEventListener('click', () => open(next));
@@ -108,6 +110,15 @@ function map() {
       <div class="stops">${REAL.map(s => `<span class="${(st.scenes || {})[s.id] ? 'on' : ''}">${esc(s.title)}</span>`).join('')}</div></div>
       <p class="small">Learning now: ${Object.values(st.cards).filter(c => !S.isKnown(c)).length} · Known: ${known.size}</p>
     </section>`;
+  // Tap a station to practise its next part; tap a scene pin to open that scene.
+  const tap = (el, fn) => { el.onclick = fn; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }; };
+  main.querySelectorAll('[data-stn]').forEach(g => tap(g, () => goUnit(TRIP_UNITS[+g.dataset.stn])));
+  main.querySelectorAll('[data-pin]').forEach(g => tap(g, () => { location.hash = 'scenes/' + g.dataset.pin; }));
+}
+async function goUnit(u) {
+  const n = st.prog.trip[u] || 0;
+  if (n >= tripChunks(u)) return toast('This unit is done. Reviews keep it fresh.');
+  await open(tripPart(u, n));
 }
 
 /* ---- Daru tab ---- */
@@ -120,6 +131,7 @@ function daruTab() {
       <h3>Your picture</h3><div class="avatars">${FACES.map((f, i) => `<button aria-pressed="${st.avatar === i}" data-i="${i}" aria-label="Picture ${i + 1}"><img alt="" src="${f}"></button>`).join('')}</div>
       <div class="set"><label class="toggle">Music <input type="checkbox" class="switch mu" ${st.music ? 'checked' : ''}></label>
       <label class="toggle">Type answers instead of speaking <input type="checkbox" class="switch ty" ${st.typing ? 'checked' : ''}></label></div>
+      <h3>Trip phrasebook</h3><a class="btn soft wide" href="#phrases">Open the phrasebook</a>
       <h3>Backup code</h3><p class="small">Your progress is saved on this phone. Copy this code somewhere safe; paste it on a new phone to bring everything back.</p>
       <div class="row"><button class="btn soft mk">Make backup code</button><button class="btn soft rs">Restore from code</button></div>
       <div class="bk"></div>
@@ -151,6 +163,7 @@ function route() {
   window.scrollTo(0, 0);
   if (tab === 'scenes' && arg) return sceneView(main, arg, { onBack: () => { location.hash = 'scenes'; }, onPracticed: (id, g, n) => { st = { ...st, scenes: { ...(st.scenes || {}), [id]: Math.max((st.scenes || {})[id] || 0, g / n) } }; save(); } });
   if (tab === 'scenes') return sceneList(main, id => { location.hash = 'scenes/' + id; });
+  if (tab === 'phrases') return phraseList(main);
   if (tab === 'map') return map();
   if (tab === 'daru') return daruTab();
   today();

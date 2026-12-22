@@ -289,6 +289,34 @@ body.in-part nav.tabs { display: none; }
 .tmap .pin.on path { fill: var(--moss); stroke: var(--moss); }
 .tmap .pin.on .hole { fill: var(--paper); }
 .tmap .pl { font: 600 10.5px/1 system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #F3F1E4; stroke-width: 3.5px; }
+/* Trip-week phrasebook */
+.phr { padding: 12px 14px 40px; display: grid; gap: 12px; color: var(--ink); }
+.phr-bar { display: flex; gap: 10px; flex-wrap: wrap; }
+.phr-bar .btn { flex: 1 1 auto; min-height: 50px; font-size: 16px; }
+a.btn { text-decoration: none; }
+.phr-note { margin: 0; min-height: 1.2em; font-weight: 800; }
+.place { background: var(--paper); border: var(--o); border-radius: 22px; box-shadow: var(--sh); overflow: hidden; }
+.place summary { list-style: none; cursor: pointer; display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--lichen); color: var(--ink); }
+.place summary::-webkit-details-marker { display: none; }
+.place summary .no { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-weight: 900; }
+.place summary .pt { display: grid; gap: 2px; min-width: 0; }
+.place summary b { font-size: 18px; font-weight: 900; }
+.place summary small { font-size: 13px; font-weight: 800; color: var(--moss); }
+.place h4 { margin: 12px 14px 2px; font-size: 13px; font-weight: 900; letter-spacing: .04em; color: var(--sage); }
+.pb { display: flex; align-items: center; gap: 12px; width: calc(100% - 28px); margin: 6px 14px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 16px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; box-shadow: 0 3px 0 var(--ink); }
+.pb .sp { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--moss); color: var(--paper); display: grid; place-items: center; }
+.pb .sp svg { width: 20px; height: 20px; }
+.pb .tx { display: grid; gap: 2px; min-width: 0; }
+.pb b { font-size: 18px; font-weight: 800; line-height: 1.25; }
+.pb i { font-style: normal; font-size: 12px; font-weight: 700; color: var(--sage); }
+.pb small { font-size: 13px; font-weight: 700; }
+.pb small.tag { font-size: 11px; font-weight: 900; color: var(--sage); letter-spacing: .04em; }
+.pb.answer { background: var(--pale); margin-left: 36px; width: calc(100% - 50px); }
+.pb.on, .pb:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); background: var(--lichen); }
+.place > .pb:last-child { margin-bottom: 14px; }
+.tmap [role="button"] { cursor: pointer; }
+.tmap [role="button"]:focus-visible { outline: none; }
+.tmap [role="button"]:focus-visible .ring, .tmap [role="button"]:focus-visible path { stroke: var(--moss); stroke-width: 4; }
 .tmap .compass path { fill: var(--ink); }
 .tmap .compass text { font: 700 11px system-ui, sans-serif; fill: var(--ink); }
 .maplegend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--moss); margin: 4px 0 0; }
