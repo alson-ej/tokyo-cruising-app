@@ -9,8 +9,12 @@ export function pop(outfit, pose, ms = 1400) {
   popT = setTimeout(() => { img.classList.add('out'); setTimeout(() => img.remove(), 320); }, ms);
 }
 export function cheer(outfit = 'a') {
-  const r = document.createElement('div'); r.className = 'rays'; r.innerHTML = `<i></i><b lang="ja">${['ばっちり！', 'いいね！', 'すごい！', 'やった！'][Math.random() * 4 | 0]}</b>`; document.body.append(r); setTimeout(() => r.remove(), 950);
-  audio.sfx('good', .55); pop(outfit, Math.random() < .5 ? 'cheer' : 'happy'); navigator.vibrate?.(18);
+  // One calm stamp on the panel, Daru peeks in, a short tick. Same frame for all three.
+  document.querySelectorAll('.stamp').forEach(e => e.remove());
+  const host = document.querySelector('.panel') || document.body;
+  const st = document.createElement('b'); st.className = 'stamp'; st.lang = 'ja'; st.textContent = 'ばっちり'; host.append(st);
+  setTimeout(() => st.remove(), 1100);
+  audio.sfx('good', .55); pop(outfit, 'cheer'); navigator.vibrate?.(18);
 }
-export function oops(outfit = 'a') { audio.sfx('miss', .4); pop(outfit, Math.random() < .5 ? 'tease' : 'miss', 1200); }
+export function oops(outfit = 'a') { audio.sfx('miss', .4); pop(outfit, 'miss', 1200); }
 export function toast(t, ms = 2600) { const d = document.createElement('div'); d.className = 'toast fade'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), ms); }

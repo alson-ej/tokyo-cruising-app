@@ -51,7 +51,7 @@ export function sceneView(root, id, { onBack, onPracticed }) {
       const el = chat.querySelector(`[data-i="${i}"]`); el.scrollIntoView({ block: 'end', behavior: 'smooth' });
       if (w !== 'y') { el.classList.add('on'); await audio.play(realClip(sc.id, i).url); el.classList.remove('on'); await new Promise(r => setTimeout(r, 250)); continue; }
       mine++; el.classList.add('on');
-      const wrapBox = document.createElement('div'); wrapBox.className = 'mine'; wrapBox.innerHTML = '<div class="ans"></div>'; el.after(wrapBox); const box = wrapBox.firstChild;
+      const wrapBox = document.createElement('div'); wrapBox.className = 'mine'; wrapBox.innerHTML = '<div class="ans"></div>'; el.after(wrapBox); const box = wrapBox.firstChild; wrapBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       const r = await answer(box, { ja }, { auto: true }); if (!alive) return;
       el.querySelector('.ja').textContent = ja; el.classList.remove('on'); wrapBox.remove();
       if (r.v === 'good') { good++; cheer('b'); } else { oops('b'); }
