@@ -420,3 +420,7 @@ nav.tabs[hidden] { display: none; }
 main > .bar { position: sticky; top: 0; z-index: 7; background: var(--moss); }
 .line b { white-space: nowrap; }
 @media (min-width: 700px) { nav.tabs { max-width: 430px; } }
+
+/* Quick right answers: a small tick, while the people stay where they are */
+.tick { position: absolute; z-index: 5; right: 14px; bottom: 14px; width: 44px; height: 44px; display: grid; place-items: center; border: var(--o2); border-radius: 50%; background: var(--lichen); color: var(--ink); font: 800 24px/1 var(--ui); animation: pop .16s var(--ease-out) both; pointer-events: none; }
+.stagep .theirs, .stagep .yours { position: relative; z-index: 2; display: flex; flex-direction: column; }

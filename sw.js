@@ -1,5 +1,5 @@
 // Offline: app files are cached on install; sounds, art and the speech model are cached the first time they load.
-const V = 'tc3-v10', SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon.png', 'fonts/ipaexm.woff2', 'fonts/notoserifsc.woff2', 'fonts/sourceserif4.woff2',
+const V = 'tc3-v11', MEDIA = 'tc-media1', SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon.png', 'fonts/ipaexm.woff2', 'fonts/notoserifsc.woff2', 'fonts/sourceserif4.woff2',
   'js/main.js', 'js/io/db.js', 'js/io/audio.js', 'js/io/mic.js', 'js/io/asr.js', 'js/io/asr-worker.js', 'js/io/voice.js',
   'js/core/dates.js', 'js/core/check.js', 'js/core/srs.js', 'js/core/queue.js', 'js/core/plan.js', 'js/core/backup.js', 'js/core/state.js', 'js/core/course.js', 'js/core/kana.js', 'js/core/forms.js',
   'js/data/lessons.js', 'js/data/trip.js', 'js/data/scenes.js', 'js/data/vox.js', 'js/data/zh.js', 'js/data/real.js', 'js/data/clips.js',
@@ -17,6 +17,8 @@ self.addEventListener('fetch', e => {
     if (code) { try { const r = await fetch(e.request.url, { cache: 'no-cache' }); if (r.ok) c.put(e.request, r.clone()); return r; } catch { return (await c.match(e.request)) || Response.error(); } }
     // Phrasebook audio lives in its own cache so it survives app updates (see js/ui/phrase.js).
     const hit = (await c.match(e.request)) || (await (await caches.open('tc-audio')).match(e.request)); if (hit) return hit;
-    const r = await fetch(e.request); if (r.ok && (r.type === 'basic' || r.type === 'cors')) c.put(e.request, r.clone()); return r;
+    // Sounds and art also outlive an update, so they never load twice. Rename MEDIA if the content of a file changes.
+    const own = u.origin === location.origin && u.pathname.includes('/assets/'), m = own ? await caches.open(MEDIA) : c, kept = own && await m.match(e.request); if (kept) return kept;
+    const r = await fetch(e.request); if (r.ok && (r.type === 'basic' || r.type === 'cors')) m.put(e.request, r.clone()); return r;
   }));
 });

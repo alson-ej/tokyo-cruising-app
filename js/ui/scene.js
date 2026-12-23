@@ -4,7 +4,7 @@ import { realClip } from '../io/voice.js';
 import { REAL } from '../data/real.js';
 import * as SC from '../core/scenes.js';
 import { answer } from './speak.js';
-import { cheer, oops } from './fx.js';
+import { right, newRun, oops } from './fx.js';
 import { I, esc } from './icons.js';
 import { zhOf, isDraft, furi } from './ja.js';
 import { lineNote, wire, flagged, toggle } from './flags.js';
@@ -83,16 +83,20 @@ export function sceneView(root, id, wanted, { getState, onBack, onResult }) {
   }
 
   async function speak(box, sig, step, sec) {
-    const blind = step === 3; let good = 0, n = 0, last = null;
+    const blind = step === 3; let good = 0, n = 0, last = null; newRun(); for (const l of sc.lines) if (l[0] !== 'y') for (const p of ['talk', 'calm']) new Image().src = pose(sc, l[0], p);
+    audio.warm(sc.lines.map((_, i) => realClip(id, i).url));
+    box.innerHTML = '<section class="drill"><div class="panel stagep"><div class="theirs"></div><div class="yours"></div><img class="staff" alt=""></div><div class="foot"></div></section>';
+    const img = box.querySelector('.staff'), them0 = box.querySelector('.theirs'), yours = box.querySelector('.yours'), foot = box.querySelector('.foot');
     for (let i = 0; i < sc.lines.length; i++) {
       const [w, ja] = sc.lines[i], theirs = w !== 'y'; if (theirs) last = sc.lines[i];
       const L = last || sc.lines.find(l => l[0] !== 'y');
       const them = last ? `<div class="bub them"><small>${who(sc, last[0])}</small><div class="say s" lang="ja">${blind ? '<span class="hid">♪ ♪ ♪</span>' : esc(last[1])}</div></div>` : '';
-      box.innerHTML = `<section class="drill"><div class="panel stagep">${them}<img class="staff" alt="" src="${pose(sc, L[0], theirs ? 'talk' : 'calm')}">
-        ${theirs ? '' : `<div class="bub me ask"><small>Your line, in Japanese</small><div class="mean big" lang="zh-Hans">${blind ? '<button class="link hint">Show a hint</button>' : esc(zhOf(ja))}</div></div>`}</div>
-        <div class="ans"><p class="status">${theirs ? 'Listen…' : ''}</p></div>${!theirs && !blind ? lineNote(ja) : ''}</section>`;
+      const src = pose(sc, L[0], theirs ? 'talk' : 'calm'); if (img.getAttribute('src') !== src) img.src = src; // the person stays, only the words change
+      if (theirs || !them0.innerHTML) them0.innerHTML = them;
+      yours.innerHTML = `${theirs ? '' : `<div class="bub me ask"><small>Your line, in Japanese</small><div class="mean big" lang="zh-Hans">${blind ? '<button class="link hint">Show a hint</button>' : esc(zhOf(ja))}</div></div>`}`;
+      foot.innerHTML = `<div class="ans"><p class="status">${theirs ? 'Listen…' : ''}</p></div>${!theirs && !blind ? lineNote(ja) : ''}`;
       wire(box);
-      if (theirs) { const ok = await audio.play(realClip(id, i).url); if (sig.aborted) return; await wait(ok ? 250 : 900); if (sig.aborted) return; continue; }
+      if (theirs) { const ok = await audio.play(realClip(id, i).url); if (sig.aborted) return; await wait(ok ? 120 : 900); if (sig.aborted) return; continue; }
       n++; let hinted = false;
       const h = box.querySelector('.hint'); if (h) h.onclick = () => { hinted = true; h.replaceWith(zhOf(ja)); };
       const t = SC.target(ja), ans = box.querySelector('.ans'), r = await answer(ans, t, { signal: sig });
@@ -100,10 +104,10 @@ export function sceneView(root, id, wanted, { getState, onBack, onResult }) {
       const ok = r.v === 'good' && !hinted; if (ok) good++;
       const me = box.querySelector('.bub.me'); me.classList.remove('ask'); me.innerHTML = `<small>${ok ? 'You' : 'The line'}</small><div class="say s" lang="ja">${furi(t.ja, ja)}</div>`;
       box.querySelector('.dn')?.remove();
-      r.v === 'good' ? cheer('b') : oops('b');
+      r.v === 'good' ? right('b') : oops('b');
       ans.innerHTML = `<div class="result ${r.v === 'good' ? 'good' : 'miss'}"><b>${ok ? 'Right.' : r.v === 'good' ? 'Right, with a hint.' : r.v === 'dunno' ? 'Here it is.' : 'Not quite.'}</b>${r.v === 'miss' && r.heard ? `<div class="small">Heard: <span class="heard" lang="ja">${esc(r.heard)}</span></div>` : ''}</div>`;
-      await audio.play(realClip(id, i).url, { rate: r.v === 'good' ? 1 : .8 }); if (sig.aborted) return;
-      await wait(r.v === 'good' ? 300 : 900); if (sig.aborted) return;
+      if (r.v !== 'good') { await audio.play(realClip(id, i).url, { rate: .8 }); if (sig.aborted) return; }
+      await wait(r.v === 'good' ? 450 : 900); if (sig.aborted) return;
     }
     const ok = SC.passed(good, n); onResult(id, step, ok, sec()); audio.sfx('done', .5);
     const days = SC.progress(getState(), id).days.length, ready = SC.isReady(getState(), id);

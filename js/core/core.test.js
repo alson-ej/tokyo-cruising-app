@@ -80,13 +80,13 @@ test('state: plan, finish, yesterday recall next day', async () => {
   const plan = S.todayPlan(s, '2027-01-10');
   assert.equal(plan[0].kind, 'scene'); // a scene opens the day on the Tokyo path
   const ref = plan.find(x => x.kind === 'trip'), part = S.makePart(ref);
-  assert.equal(part.learn.length, 3);
+  assert.equal(part.learn.length, 6);
   s = S.finish(s, ref, part, part.learn.map(item => ({ item, firstTry: true })), 120, '2027-01-10');
-  assert.equal(s.prog.trip.T1, 1);
-  assert.equal(Object.keys(s.cards).length, 3);
+  assert.equal(s.prog.trip.T1, 2);
+  assert.equal(Object.keys(s.cards).length, 6);
   const p2 = S.todayPlan(s, '2027-01-11');
   assert.equal(p2[0].kind, 'recall');
-  assert.equal(S.recallItems(s, 'recall', '2027-01-11').length, 3);
+  assert.equal(S.recallItems(s, 'recall', '2027-01-11').length, 6);
 });
 
 test('course: every lesson and trip part builds; items have clips', async () => {

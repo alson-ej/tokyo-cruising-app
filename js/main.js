@@ -2,6 +2,7 @@
 import * as db from './io/db.js';
 import * as audio from './io/audio.js';
 import * as mic from './io/mic.js';
+import * as asr from './io/asr.js';
 import { day, daysBetween, addDays, TRIP_START, TRIP_END } from './core/dates.js';
 const PHRASE_FROM = addDays(TRIP_START, -7); // the phrasebook button shows from a week before the trip
 import * as S from './core/state.js';
@@ -146,6 +147,7 @@ async function open(ref, given = null) {
     part = { title: ref.title, sub: `${items.length} from memory`, tip: null, learn: items.map(c => ({ ...c, isNew: false })), build: [], listen: [], manga: null, scene: null, plain: items.some(c => c.type === 'kana') };
   } else part = S.makePart(ref);
   if (!part) { st = markDone(ref); save(); return route(); }
+  if (['trip', 'lesson'].includes(ref.kind)) part.mix = S.mixItems(st, part);
   const r = await runPart(main, part, { outfit: ref.kind === 'lesson' || zero() ? 'a' : 'b', ref });
   // Keep what was answered even if you left early; only a finished part moves you on.
   st = S.finish(st, r.complete ? ref : { kind: 'none' }, part, r.results, r.sec);
@@ -258,4 +260,6 @@ document.addEventListener('pointerdown', () => { audio.unlock(); if (st.music &&
 // A new day while the app stays open: refresh Today.
 let shown = now(); setInterval(() => { if (now() !== shown) { shown = now(); if (!document.body.classList.contains('in-part')) route(); } }, 60000);
 route();
+// Once the speech check has been downloaded, get it ready in the background so the first answer isn't kept waiting.
+if (asr.downloaded() && !prefs.typing && mic.usable()) setTimeout(() => asr.prepare().catch(() => {}), 1500);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

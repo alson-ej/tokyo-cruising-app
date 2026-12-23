@@ -7,9 +7,10 @@ import { answer, showMiss, sayLine } from './speak.js';
 import { furi, longest } from './ja.js';
 import { lineNote, wire } from './flags.js';
 import { romaji, sameSound } from '../core/kana.js';
-import { cheer, oops, pop, DARU } from './fx.js';
+import { oops, right, newRun, DARU } from './fx.js';
 import { I, esc } from './icons.js';
 import { key } from '../core/kana.js';
+import { clips } from '../io/voice.js';
 import { realScene } from '../core/course.js';
 import { playScene } from './scene.js';
 import { partner, meArt, daruInk, ink, STORY } from './cast.js';
@@ -20,25 +21,42 @@ const svgc = (s, w = 20) => s.replace('<svg', `<svg width="${w}" height="${w}" f
 export const ruby = x => furi(x.ja, x.kj);
 export const meaning = x => x.zh ? `<span lang="zh-Hans">${esc(x.zh)}</span>` : `<span class="en">${esc(x.en)}</span><span class="badge" title="No Chinese source yet">EN</span>`;
 const size = x => `" style="--n:${longest(x.ja)}`; // sizes the text so its longest chunk fits
+const NEXT = 300; // pause between a right answer and the next word
 const SFX = ['ザワザワ', 'ドキッ', 'ニコッ', 'キラッ'];
 
 export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   const t0 = Date.now(), results = new Map(); let quit = false, beat = 0, stopKana = () => {};
   const isTrip = ref?.kind === 'trip', placeName = ref?.ear ? 'Say it out loud' : '';
-  document.body.classList.add('in-part');
+  document.body.classList.add('in-part'); newRun(); window.scrollTo(0, 0);
+  for (const m of ['talk', 'calm', 'shock']) new Image().src = `assets/cast/me-${m}.webp`;
+  const items = [...part.learn, ...(part.mix || [])];
+  audio.warm([...items, ...part.build, ...part.listen.flatMap(h => [h, h.reply])].filter(x => x.type !== 'kana').flatMap(x => clips(x.ja, x.role || 'you').map(c => c.url)));
   root.innerHTML = `<div class="bar"><button class="sq x" aria-label="Leave this part">${svgc(I.x)}</button><div class="meter"><i></i><span>${esc(part.title)}</span></div></div><div class="body" style="flex:1;display:flex;flex-direction:column"></div>`;
   const body = root.querySelector('.body'), meter = root.querySelector('.meter i');
-  const total = (part.tip ? 1 : 0) + part.learn.length * 3 + part.build.length + part.listen.length + 1 || 1; let doneSteps = 0;
+  const total = (part.tip ? 1 : 0) + items.reduce((a, x) => a + (x.type === 'kana' ? (x.isNew ? 3 : 1) : x.isNew ? 2 : 1), 0) + part.build.length + part.listen.length + 1 || 1; let doneSteps = 0;
   const step = () => { doneSteps++; meter.style.transform = `scaleX(${Math.min(1, doneSteps / total)})`; };
   const mark = (item, ok) => { const k = item.id || key(item.ja); if (!results.has(k)) results.set(k, { item, firstTry: ok }); else if (!ok) results.get(k).firstTry = false; };
   // One manga panel: the other person, you, and Daru chiming in. Returns the answer box.
   // trip: staff on the right, you on the left, Daru in a small cut-in. lesson: Daru is the one you talk to.
-  const panel = ({ cool = false, actor, me = 'talk', daru = '', bubbles, note = null }) => {
-    const who = partner(ref, beat++);
+  // The people stay put from one word to the next; only the bubbles and the answer box change.
+  // next: a new situation, so the other person takes a new pose.
+  const panel = ({ cool = false, me = 'talk', daru = '', bubbles, note = null, next = false }) => {
+    if (next) beat++;
+    const who = partner(ref, beat), old = body.querySelector('.drill.steady');
+    if (old) {
+      const $ = q => old.querySelector(q), put = (img, src) => { if (img && img.getAttribute('src') !== src) img.src = src; };
+      old.classList.toggle('cool', cool); put($('.actor'), who.src); put($('.meimg'), `assets/cast/me-${me}.webp`);
+      if ($('.cut')) { put($('.cut img'), DARU(outfit, cool ? 'tease' : 'listen')); $('.cut figcaption').textContent = daru; }
+      $('.talkcol').innerHTML = (!isTrip && daru ? `<div class="dl">${esc(daru)}</div>` : '') + bubbles;
+      const box = document.createElement('div'); box.className = 'ans'; $('.ans').replaceWith(box); // a new box, so a late answer can't write into it
+      while (box.nextSibling) box.nextSibling.remove();
+      if (note) box.insertAdjacentHTML('afterend', lineNote(note.ja));
+      wire(body); return box;
+    }
     const cut = isTrip && daru ? `<figure class="cut"><img alt="" src="${DARU(outfit, cool ? 'tease' : 'listen')}"><figcaption>${esc(daru)}</figcaption></figure>` : '';
     const dl = !isTrip && daru ? `<div class="dl">${esc(daru)}</div>` : '';
-    body.innerHTML = `<section class="drill ${cool ? 'cool' : ''}"><div class="panel"><span class="where">${esc(placeName || who.place)}</span>${cut}
-      <div class="talkcol">${dl}${bubbles}</div><img class="actor" alt="" src="${actor || who.src}"><img class="meimg" alt="" src="assets/cast/me-${me}.webp"></div>
+    body.innerHTML = `<section class="drill steady ${cool ? 'cool' : ''}"><div class="panel"><span class="where">${esc(placeName || who.place)}</span>${cut}
+      <div class="talkcol">${dl}${bubbles}</div><img class="actor" alt="" src="${who.src}"><img class="meimg" alt="" src="assets/cast/me-${me}.webp"></div>
       <div class="ans"></div>${note ? lineNote(note.ja) : ''}</section>`;
     wire(body);
     return body.querySelector('.ans');
@@ -50,7 +68,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
     (async () => {
       try {
         if (part.tip && !quit) await tip(part.tip);
-        if (part.learn.length && !quit) await learn(part.learn);
+        if (items.length && !quit) await learn(items);
         for (const s of part.build) { if (quit) break; await build(s); }
         for (const h of part.listen) { if (quit) break; await listenStep(h); }
         if (!quit && !part.plain) await reward();
@@ -70,7 +88,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   }
 
   async function learn(items) {
-    const q = makeQueue(items);
+    const q = makeQueue(items, null, { mix: !items.some(x => x.type === 'kana' && x.isNew) });
     while (!q.done && !quit) {
       const s = q.now, x = s.item;
       if (x.type === 'kana') { const v = await kana(x, s.mode); if (quit) return; if (s.mode === 'recall') mark(x, v === 'good'); q.answer(v); if (v === 'good') step(); continue; }
@@ -78,7 +96,8 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
         const box = panel({ note: x, daru: 'Listen, then say it with me.', bubbles: `<div class="bub me"><small>You say</small><div class="say ${size(x)}" lang="ja">${ruby(x)}</div><div class="mean">${meaning(x)}</div>${x.ex ? `<div class="ex"><span lang="ja">${esc(x.ex[0])}</span> · <span lang="zh-Hans">${esc(x.ex[1])}</span></div>` : ''}</div>` });
         await sayLine(x.ja); if (quit) return;
         const r = await answer(box, x, { dunno: false });
-        if (r.v === 'good') { cheer(outfit); step(); } else { oops(outfit); await showMiss(box, r, x); await wait(500); }
+        if (quit) return;
+        if (r.v === 'good') { right(outfit); step(); } else { oops(outfit); await showMiss(box, r, x); await wait(500); }
         q.answer(r.v);
       } else if (s.mode === 'recall') {
         const box = panel({ note: x, cool: true, me: 'calm', daru: 'Your turn. How do you say this?', bubbles: `<div class="bub ask me"><small>In Japanese, please</small><div class="mean big">${meaning(x)}</div></div>` });
@@ -86,17 +105,17 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
         mark(x, r.v === 'good');
         const st = body.querySelector('.talkcol');
         st.insertAdjacentHTML('beforeend', `<div class="bub me"><div class="say ${size(x)}" lang="ja">${ruby(x)}</div></div>`);
-        if (r.v === 'good') { cheer(outfit); sayLine(x.ja); step(); await wait(1000); }
+        if (r.v === 'good') { right(outfit); step(); await wait(150); }
         else { oops(outfit); await showMiss(box, r, x); await wait(400); }
         q.answer(r.v);
       } else {
         const box = panel({ daru: 'One more time, copy me.', bubbles: `<div class="bub me"><small>Say it again</small><div class="say ${size(x)}" lang="ja">${ruby(x)}</div><div class="mean">${meaning(x)}</div></div>` });
         await sayLine(x.ja); if (quit) return;
         const r = await answer(box, x, { dunno: false });
-        if (r.v === 'good') { pop(outfit, 'happy', 900); audio.sfx('tap', .4); } else { await showMiss(box, r, x); await wait(400); }
+        if (r.v === 'good') right(outfit); else { await showMiss(box, r, x); await wait(400); }
         q.answer(r.v);
       }
-      await wait(150);
+      await wait(NEXT);
     }
   }
 
@@ -129,10 +148,10 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
     while (!quit) {
       const hint = miss === 1 && x.tokens?.length ? `<div class="bub"><small>Hint</small><div class="say s" lang="ja">${esc(x.tokens[0])}…</div></div>` : '';
       const show = miss >= 2 ? `<div class="bub me"><small>Listen, then say it back</small><div class="say s" lang="ja">${ruby(x)}</div></div>` : '';
-      const box = panel({ cool: miss > 0, me: miss ? 'shock' : 'talk', daru: miss ? 'Close. Here is a hint.' : 'Put it together in Japanese.', bubbles: `<div class="bub ask me"><small>Make this sentence</small><div class="mean big">${meaning(x)}</div></div>${hint}${show}` });
+      const box = panel({ cool: miss > 0, me: miss ? 'shock' : 'talk', daru: miss ? 'Close. Here is a hint.' : 'Put it together in Japanese.', next: !miss, bubbles: `<div class="bub ask me"><small>Make this sentence</small><div class="mean big">${meaning(x)}</div></div>${hint}${show}` });
       if (miss >= 2) await sayLine(x.ja);
       const r = await answer(box, x, { dunno: miss < 2 }); if (quit) return;
-      if (r.v === 'good') { mark(x, miss === 0); cheer(outfit); sayLine(x.ja); step(); await wait(1100); return; }
+      if (r.v === 'good') { mark(x, miss === 0); right(outfit); step(); await wait(NEXT + 150); return; }
       mark(x, false); oops(outfit); miss = r.v === 'dunno' ? 2 : miss + 1;
       if (miss < 2) { box.innerHTML = `<div class="result miss fade"><b>Not quite.</b>${r.heard ? `<div class="small">Heard: <span class="heard" lang="ja">${esc(r.heard)}</span></div>` : ''}<div class="small">Here’s a hint.</div></div>`; await wait(1400); }
     }
@@ -141,11 +160,11 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   async function listenStep(h) {
     let tries = 0;
     while (!quit) {
-      const box = panel({ me: tries ? 'shock' : 'calm', daru: tries ? 'Here are the words. Try again.' : 'Listen to them, then answer.', bubbles: `<div class="bub"><small>${tries ? esc(h.en || '') : 'Listen…'}</small><div class="say s" lang="ja">${tries ? esc(h.ja) : '…？'}</div><button class="link again">${svgc(I.play, 16)} Hear it again</button></div><div class="bub ask me"><small>Answer out loud</small></div>` });
+      const box = panel({ next: !tries, me: tries ? 'shock' : 'calm', daru: tries ? 'Here are the words. Try again.' : 'Listen to them, then answer.', bubbles: `<div class="bub"><small>${tries ? esc(h.en || '') : 'Listen…'}</small><div class="say s" lang="ja">${tries ? esc(h.ja) : '…？'}</div><button class="link again">${svgc(I.play, 16)} Hear it again</button></div><div class="bub ask me"><small>Answer out loud</small></div>` });
       body.querySelector('.again').onclick = () => sayLine(h.ja, h.role);
       await sayLine(h.ja, h.role); if (quit) return;
       const r = await answer(box, h.reply);
-      if (r.v === 'good') { mark(h.reply, tries === 0); cheer(outfit); step(); await wait(900); return; }
+      if (r.v === 'good') { mark(h.reply, tries === 0); right(outfit); step(); await wait(NEXT + 150); return; }
       oops(outfit); tries++; mark(h.reply, false);
       await showMiss(box, r, h.reply); await wait(600);
     }

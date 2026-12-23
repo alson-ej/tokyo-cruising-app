@@ -16,5 +16,15 @@ export function cheer(outfit = 'a') {
   setTimeout(() => st.remove(), 1100);
   audio.sfx('good', .55); pop(outfit, 'cheer'); navigator.vibrate?.(18);
 }
-export function oops(outfit = 'a') { audio.sfx('miss', .4); pop(outfit, 'miss', 1200); }
+// Most right answers: a small tick while the screen moves on. Three in a row gets the full cheer.
+let streak = 0;
+export function right(outfit = 'a') {
+  if (++streak % 3 === 0) return cheer(outfit);
+  document.querySelectorAll('.tick').forEach(e => e.remove());
+  const t = document.createElement('b'); t.className = 'tick'; t.textContent = '✓'; t.setAttribute('aria-hidden', 'true');
+  (document.querySelector('.panel') || document.body).append(t); setTimeout(() => t.remove(), 700);
+  audio.sfx('tap', .5); navigator.vibrate?.(10);
+}
+export const newRun = () => { streak = 0; };
+export function oops(outfit = 'a') { streak = 0; audio.sfx('miss', .4); pop(outfit, 'miss', 1200); }
 export function toast(t, ms = 2600) { const d = document.createElement('div'); d.className = 'toast fade'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), ms); }

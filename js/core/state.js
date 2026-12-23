@@ -20,7 +20,7 @@ const today = () => day();
 export const dayLog = (s, d = today()) => s.log[d] || { newIds: [], done: [], sec: 0, plan: null };
 
 export const partKey = p => p.kind === 'trip' || p.kind === 'lesson' || p.kind === 'kana' ? `${p.kind}:${p.unit}:${p.node}` : p.kind === 'scene' ? `scene:${p.scene}` : p.kind;
-export const makePart = ref => ref.kind === 'trip' ? (ref.ear ? earPart : tripPart)(ref.unit, ref.node) : ref.kind === 'kana' ? kanaPart(ref.unit) : ref.kind === 'kcheck' ? kanaCheck(ref.unit) : ref.kind === 'lesson' ? lessonPart(ref.unit, ref.node) : null;
+export const makePart = ref => ref.kind === 'trip' ? (ref.ear ? earPart : tripPart)(ref.unit, ref.node, ref.span) : ref.kind === 'kana' ? kanaPart(ref.unit) : ref.kind === 'kcheck' ? kanaCheck(ref.unit) : ref.kind === 'lesson' ? lessonPart(ref.unit, ref.node, ref.span) : null;
 
 // Yesterday's new items not yet recalled today.
 export function yesterdayItems(s, d = today()) {
@@ -33,11 +33,11 @@ export function todayPlan(s, d = today()) {
   if (log.plan) return log.plan;
   const y = yesterdayItems(s, d), yIds = new Set(y.map(c => c.id));
   const due = dueCards(s.cards, d).filter(c => !yIds.has(c.id)).length;
-  const ref = p => ({ unit: p.unit, node: p.node, newWords: p.newWords, patterns: p.patterns, title: p.title, sub: p.sub, ...(p.ear ? { ear: true } : {}) });
+  const ref = p => ({ unit: p.unit, node: p.node, ...(p.span > 1 ? { span: p.span, half: ref((p.kind === 'trip' ? tripPart : lessonPart)(p.unit, p.node)) } : {}), newWords: p.newWords, patterns: p.patterns, title: p.title, sub: p.sub, ...(p.ear ? { ear: true } : {}) });
   const zero = s.path === 'zero', kana = zero ? nextKana(s.prog.kana) : null;
-  const plan = planDay({ path: s.path, kanaNext: kana && ref(kana), sceneNext: zero ? null : nextScene(s, d), yesterday: y.map(c => c.id), tripNext: (zero ? nextEar(s.prog.trip) : nextParts('trip', s.prog.trip)).map(ref), lessonNext: nextParts('lesson', s.prog.lesson).map(ref), due }, d)
+  const plan = planDay({ path: s.path, kanaNext: kana && ref(kana), sceneNext: zero ? null : nextScene(s, d), yesterday: y.map(c => c.id), tripNext: (zero ? nextEar(s.prog.trip) : nextParts('trip', s.prog.trip, 6, 2)).map(ref), lessonNext: nextParts('lesson', s.prog.lesson, 6, 2).map(ref), due }, d)
     .map(x => x.kind === 'recall' ? { kind: 'recall', min: x.min, title: "Yesterday's words", sub: `${y.length} to say from memory` }
-      : x.kind === 'review' ? { kind: 'review', min: x.min, title: 'Reviews', sub: `${due} due today` }
+      : x.kind === 'review' ? { kind: 'review', min: x.min, title: 'Mixed round', sub: 'Everything once more, from memory' }
       : x.kind === 'kcheck' ? { ...x, title: 'Quick check', sub: 'Today’s sounds again' } : x);
   return plan;
 }
@@ -48,7 +48,14 @@ export function recallItems(s, kind, d = today()) {
   const y = yesterdayItems(s, d);
   if (kind === 'recall') return y;
   const yIds = new Set(y.map(c => c.id));
-  return dueCards(s.cards, d).filter(c => !yIds.has(c.id));
+  const due = dueCards(s.cards, d).filter(c => !yIds.has(c.id)), have = new Set(due.map(c => c.id));
+  // The end of the day also asks today's new words once more (kana has its own quick check).
+  return [...due, ...dayLog(s, d).newIds.map(id => s.cards[id]).filter(c => c && c.type !== 'kana' && !have.has(c.id))];
+}
+// A few words already due for review, woven between a part's new ones.
+export function mixItems(s, part, d = today()) {
+  const y = new Set(yesterdayItems(s, d).map(c => c.id)), now = new Set((part.learn || []).filter(Boolean).map(x => x.id));
+  return dueCards(s.cards, d, 99).filter(c => c.type !== 'kana' && !y.has(c.id) && !now.has(c.id)).slice(0, part.learn.length > 3 ? 3 : 2).map(c => ({ ...c, isNew: false }));
 }
 // After a part: cards for new items (help needed → due tomorrow either way), grades for reviewed ones, progress.
 export function finish(s, ref, part, results, sec, d = today()) {
@@ -56,10 +63,12 @@ export function finish(s, ref, part, results, sec, d = today()) {
   for (const r of results) {
     const id = r.item.id; if (!id) continue;
     if (r.item.isNew && !cards[id]) { cards[id] = { ...newCard(r.item, r.item.type, d), id, days: r.firstTry ? [d] : [] }; newIds.push(id); }
+    // Said again on the day it was learned: it still comes back tomorrow.
+    else if (cards[id] && r.firstTry && newIds.includes(id)) cards[id] = { ...cards[id], days: [...new Set([...cards[id].days, d])] };
     else if (cards[id]) cards[id] = review(cards[id], r.firstTry, d);
   }
   const prog = { trip: { ...s.prog.trip }, lesson: { ...s.prog.lesson }, kana: { ...(s.prog.kana || {}) } };
-  if (ref.kind === 'trip' || ref.kind === 'lesson' || ref.kind === 'kana') { const b = prog[ref.kind]; if ((b[ref.unit] || 0) === ref.node) b[ref.unit] = ref.node + 1; }
+  if (ref.kind === 'trip' || ref.kind === 'lesson' || ref.kind === 'kana') { const b = prog[ref.kind]; if ((b[ref.unit] || 0) === ref.node) b[ref.unit] = ref.node + (ref.span || 1); }
   const done = ref.kind === 'none' ? log.done : [...new Set([...log.done, partKey(ref)])]; // 'none': left early
   return { ...s, cards, prog, save: null, log: { ...s.log, [d]: { ...log, newIds, done, sec: log.sec + sec } } };
 }

@@ -60,7 +60,7 @@ test('Tokyo path: studying every other day still gets all 7 scenes ready', () =>
 test('zero path: kana and spoken words first, then lessons; never trip scenes', () => {
   let s = { ...S.fresh(), path: 'zero' }, d = '2026-12-28', p;
   [s, p] = study(s, d);
-  assert.deepEqual(p.map(x => x.kind), ['kana', 'trip', 'kcheck']); assert.equal(p[1].ear, true); assert.equal(p[1].title, 'Say hello');
+  assert.deepEqual(p.map(x => x.kind), ['kana', 'trip', 'kcheck', 'review']); assert.equal(p[1].ear, true); assert.equal(p[1].title, 'Say hello');
   for (let i = 0; i < 9; i++) { d = addDays(d, 1); [s, p] = study(s, d); assert.ok(p.some(x => x.kind === 'kana')); assert.ok(!p.some(x => x.kind === 'scene' || x.kind === 'lesson')); }
   d = addDays(d, 1); [s, p] = study(s, d);
   assert.ok(!p.some(x => x.kind === 'kana')); assert.ok(p.some(x => x.kind === 'lesson'), JSON.stringify(p));
