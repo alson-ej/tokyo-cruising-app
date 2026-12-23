@@ -5,24 +5,30 @@ import { day, daysBetween, addDays, TRIP_START, TRIP_END } from './core/dates.js
 const PHRASE_FROM = addDays(TRIP_START, -7); // the phrasebook button shows from a week before the trip
 import * as S from './core/state.js';
 import { encode, decode } from './core/backup.js';
-import { nextParts, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks, totals, tripPart } from './core/course.js';
+import { nextParts, nextEar, nextKana, earPart, lessonPart, kanaPart, kanaItem, kanaDone, lessonsDone, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks, totals, tripPart } from './core/course.js';
+import * as SC from './core/scenes.js';
+import { KANA, kanaSet } from './data/kana.js';
+import { lineMap } from './ui/linemap.js';
+import { connect } from './ui/flags.js';
 import { TRIP } from './data/trip.js';
 import { PACKS } from './data/lessons.js';
 import { REAL } from './data/real.js';
 import { tokyoMap } from './ui/tokyomap.js';
 import { runPart } from './ui/part.js';
-import { sceneList, sceneView } from './ui/scene.js';
+import { sceneCards, sceneView, leaveScene, cardPic } from './ui/scene.js';
 import { phraseList } from './ui/phrase.js';
 import { prefs } from './ui/speak.js';
 import { toast, DARU } from './ui/fx.js';
 import { I, esc } from './ui/icons.js';
 import { CITY, TRAIN } from './ui/art.js';
-import { partner, flat } from './ui/cast.js';
-import { STORY } from './ui/cast.js';
+import { partner } from './ui/cast.js';
 
 const main = document.querySelector('main'), tabs = document.querySelector('nav.tabs');
 let st = S.migrate(await db.load());
 const save = () => db.save(st);
+connect(() => st.flags, f => { st = { ...st, flags: f }; save(); });
+const zero = () => st.path === 'zero';
+const fill = s => s.replace('<svg', '<svg fill="currentColor"');
 prefs.typing = !!st.typing;
 const now = () => day();
 
@@ -30,8 +36,17 @@ const now = () => day();
 function daruLine() {
   const t = now(), toTrip = daysBetween(t, TRIP_START), y = S.yesterdayItems(st).length, log = S.dayLog(st), h = new Date().getHours(), name = st.you || '';
   const hi = h < 11 ? 'Morning' : h < 18 ? 'Hey' : 'Evening';
+  const nx = nextUp();
+  if (zero()) {
+    if (!nx) return `All done for today. Sleep on it — tomorrow I'll check what stuck.`;
+    if (nx.kind === 'kana') return nx.unit === 'K1' ? `Ten sounds today. Then you’ll say hello for real.` : `${hi}${name ? ' ' + name : ''}! New shapes today. Look, listen, say them out loud.`;
+    if (nx.kind === 'trip') return `Close your eyes and copy me. Your ears learn this one.`;
+    if (nx.kind === 'kcheck') return `Quick check. Which ones stuck?`;
+    return y ? `${hi}${name ? ' ' + name : ''}! Yesterday’s ${y} first. From memory, no peeking.` : `${hi}${name ? ' ' + name : ''}! Out loud, okay?`;
+  }
   if (t >= TRIP_START && t <= TRIP_END) return `We're in Tokyo! Open the phrasebook before you walk into a shop.`;
-  if (log.done.length && !nextUp()) return `All done for today. Sleep on it — tomorrow I'll check what stuck.`;
+  if (!nx) return `All done for today. Sleep on it — tomorrow I'll check what stuck.`;
+  if (nx.kind === 'scene') return ['', 'Just listen today. Real shops, real speed.', 'They ask, you answer. The Chinese is your only hint.', 'No text today. Ears only. You can do it.'][nx.step];
   if (y) return `${hi}${name ? ' ' + name : ''}! ${y} words from yesterday first. No peeking — say them from memory.`;
   if (toTrip > 0 && toTrip <= 60) return `Every phrase you can say out loud is one less panic at the counter. Let’s go!`;
   return `${hi}${name ? ' ' + name : ''}! Twenty minutes with me. Out loud, okay?`;
@@ -40,53 +55,97 @@ function daruLine() {
 /* ---- Today ---- */
 function plan() {
   let p = S.dayLog(st).plan;
-  if (p && !S.dayLog(st).pv) p = null; // plans made before parts were kept in order
-  if (!p) { st = S.withPlan({ ...st, log: { ...st.log, [now()]: { ...S.dayLog(st), plan: null } } }, null); p = S.todayPlan(st); st = S.withPlan(st, p); st.log[now()].pv = 2; save(); }
+  if (p && S.dayLog(st).pv !== 3 && !S.dayLog(st).done.length) p = null; // an unstarted plan from before the redesign
+  if (!p) { st = S.withPlan({ ...st, log: { ...st.log, [now()]: { ...S.dayLog(st), plan: null } } }, null); p = S.todayPlan(st); st = S.withPlan(st, p); st.log[now()].pv = 3; save(); }
   return p;
 }
 const isDone = x => S.dayLog(st).done.includes(S.partKey(x));
 const nextUp = () => plan().find(x => !isDone(x));
-function cardArt(x, i) {
-  if (x.kind === 'trip') return partner(x, x.node).src;
-  if (x.kind === 'lesson') return DARU('a', ['cheer', 'go', 'happy', 'tease'][(x.node + i) % 4]);
-  if (x.kind === 'recall') return DARU('b', 'tease');
-  return DARU('b', 'listen');
+function cardArt(x) {
+  if (x.kind === 'kana' || x.kind === 'kcheck') return `<div class="tiles" lang="ja" aria-hidden="true">${kanaSet(KANA.find(k => k.id === x.unit)).slice(0, 5).map(c => `<i>${c}</i>`).join('')}</div>`;
+  const src = x.kind === 'scene' ? cardPic(x.scene) : x.kind === 'trip' ? partner(x, x.node).src : x.kind === 'lesson' ? DARU('a', ['cheer', 'go', 'happy', 'tease'][x.node % 4]) : DARU('b', x.kind === 'recall' ? 'tease' : 'listen');
+  return `<img class="nxi" alt="" src="${src}">`;
 }
+const planRow = (x, i) => { const d = isDone(x); return `<li class="${d ? 'done' : ''}"><button data-i="${i}" ${d ? 'disabled' : ''}><i aria-hidden="true">${d ? '✓' : ''}</i><span class="t"><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small></span><span class="m">${d ? 'Done' : x.min + ' min'}</span></button></li>`; };
+const heroLine = () => {
+  const d = daysBetween(now(), TRIP_START), days = Object.values(st.log).filter(l => l.done?.length).length + (S.dayLog(st).done.length ? 0 : 1);
+  if (zero()) return `<div class="days"><b>Day ${days}</b>of your<br>Japanese</div>`;
+  return d > 0 ? `<div class="days"><b>${d}</b>${d === 1 ? 'day' : 'days'} to<br>Tokyo</div>` : '';
+};
+const goalLine = () => zero() ? (kanaDone(st.prog.kana) < KANA.length ? `<b>${kanaDone(st.prog.kana)} of ${KANA.length}</b> kana lessons done` : `<b>${lessonsDone(st.prog.lesson)} of ${LESSON_UNITS.length}</b> lessons done`) : `<b>${SC.readyCount(st)} of 7</b> scenes ready`;
 function today() {
-  const p = plan(), log = S.dayLog(st), next = nextUp(), mins = Math.round(log.sec / 60), toTrip = daysBetween(now(), TRIP_START);
-  const inTrip = now() >= PHRASE_FROM && now() <= TRIP_END; // from a week before the trip to the end: offer the phrasebook on Today
-  main.innerHTML = `<section class="hero">${CITY}${TRAIN}<div class="kata" lang="ja" aria-hidden="true">トー<br>キョー</div>
-      ${toTrip > 0 ? `<div class="days"><b>${toTrip}</b>days to<br>Tokyo</div>` : ''}
-      <button class="sq mus" aria-label="Music" aria-pressed="${!!st.music}">${I.sound.replace('<svg', '<svg fill="currentColor"')}</button>
-      <img class="daru" alt="Daru" src="${DARU('b', next ? 'idle' : 'cheer')}"></section>
+  const p = plan(), log = S.dayLog(st), next = nextUp(), mins = Math.round(log.sec / 60);
+  const inTrip = !zero() && now() >= PHRASE_FROM && now() <= TRIP_END; // from a week before the trip to the end: offer the phrasebook on Today
+  main.innerHTML = `<section class="hero">${CITY}${TRAIN}<div class="kata" lang="ja" aria-hidden="true">${zero() ? '<span class="sm">にほんご</span>' : 'トー<br>キョー'}</div>
+      ${heroLine()}
+      <button class="sq mus" aria-label="Music" aria-pressed="${!!st.music}">${fill(I.sound)}</button>
+      <img class="daru" alt="Daru" src="${DARU(zero() ? 'a' : 'b', zero() ? 'happy' : next ? 'idle' : 'tease')}"></section>
     <p class="talk">${esc(daruLine())}</p>
-    <div class="wrap"><div class="cards">${p.map((x, i) => `<button class="card ${x.kind} ${isDone(x) ? 'done' : x === next ? 'next' : ''}" data-i="${i}"><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small><span class="n">${x.min} min</span><img alt="" src="${cardArt(x, i)}"></button>`).join('')}</div></div>
-    <div class="dock">${inTrip ? `<a class="btn soft wide" href="#phrases">Trip phrasebook</a>` : ''}${next ? `<button class="btn wide start">${I.play.replace('<svg', '<svg fill="currentColor"')} Start: ${esc(next.title)}</button>` : ''}<button class="btn line wide more">Keep going</button></div>
-    <p class="note">${mins ? `${mins} min today. ` : ''}${next ? '' : 'Today’s plan is done!'}</p>`;
-  main.querySelectorAll('.card').forEach(b => b.onclick = () => open(p[+b.dataset.i]));
+    ${next ? `<button class="nx start"><span class="nxt"><small>Next · ${next.min} min</small><b>${esc(next.title)}</b><span>${esc(next.sub || '')}</span></span>${cardArt(next)}<span class="gobar">${fill(I.play)} Start</span></button>`
+      : `<button class="nx more"><span class="nxt"><small>${mins ? `${mins} min today` : 'Today'}</small><b>Today’s plan is done</b><span>Stop here, or add a little.</span></span><img class="nxi" alt="" src="${DARU(zero() ? 'a' : 'b', 'tease')}"><span class="gobar">Keep going</span></button>`}
+    ${inTrip ? `<div class="pbk"><a class="btn soft wide" href="#phrases">Trip phrasebook</a></div>` : ''}
+    <ul class="then">${p.map((x, i) => x === next ? '' : planRow(x, i)).join('')}</ul>
+    <p class="gl">${goalLine()}</p>`;
+  main.querySelectorAll('.then button').forEach(b => b.onclick = () => open(p[+b.dataset.i]));
   main.querySelector('.start')?.addEventListener('click', () => open(next));
-  main.querySelector('.more').onclick = keepGoing;
+  main.querySelector('.more')?.addEventListener('click', keepGoing);
   main.querySelector('.mus').onclick = e => { st = { ...st, music: !st.music }; save(); audio.unlock(); audio.music(st.music); e.currentTarget.setAttribute('aria-pressed', st.music); };
 }
+const slim = x => ({ kind: x.kind, unit: x.unit, node: x.node, title: x.title, sub: x.sub, min: x.kind === 'kana' ? 8 : 6, newWords: x.newWords, patterns: x.patterns, ...(x.ear ? { ear: true } : {}) });
 function keepGoing() {
   const log = S.dayLog(st);
   if (log.sec >= 60 * 60) return toast('That’s an hour today. Rest — it sticks better tomorrow.');
-  const taken = new Set(plan().map(S.partKey));
-  const before = now() <= TRIP_END, cand = [...nextParts(before ? 'trip' : 'lesson', st.prog[before ? 'trip' : 'lesson']), ...nextParts(before ? 'lesson' : 'trip', st.prog[before ? 'lesson' : 'trip'])];
-  const x = cand.find(c => !taken.has(S.partKey(c)));
+  const taken = new Set(plan().map(S.partKey)), P = st.prog, trips = nextParts('trip', P.trip), lessons = nextParts('lesson', P.lesson), kana = nextKana(P.kana);
+  const cand = zero() ? [kana, ...nextEar(P.trip), ...(kana ? [] : lessons)] : now() <= TRIP_END ? [...trips, ...lessons] : [...lessons, ...trips];
+  const x = cand.find(c => c && !taken.has(S.partKey(c)));
   if (!x) return toast('You’ve finished everything there is. Reviews keep it fresh.');
-  st = S.withPlan(st, [...plan(), { kind: x.kind, unit: x.unit, node: x.node, title: x.title, sub: x.sub, min: 6, newWords: x.newWords, patterns: x.patterns }]); save(); today();
+  st = S.withPlan(st, [...plan(), slim(x)]); save(); today();
 }
-async function open(ref) {
+
+/* ---- First open: which path? ---- */
+function choose() {
+  tabs.hidden = true;
+  main.innerHTML = `<section class="hero tall">${CITY}<div class="kata" lang="ja" aria-hidden="true">トー<br>キョー</div><img class="daru" alt="Daru" src="${DARU('b', 'idle')}"></section>
+    <p class="talk">Hi, I’m Daru. Where are we starting from?</p>
+    <div class="paths"><button class="btn soft" data-p="trip"><b>I’m going to Tokyo</b><small>Real shop and station talk, ready by 19 February</small></button>
+      <button class="btn line" data-p="zero"><b>I’m starting from zero</b><small>Learn to read kana and say everyday things</small></button></div>
+    <p class="note">You can change this later in the Daru tab.</p>`;
+  main.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { setPath(b.dataset.p); route(); });
+}
+function setPath(path) {
+  st = { ...st, path }; const log = S.dayLog(st);
+  const keep = (log.plan || []).filter(isDoneRef); // what you finished today stays on the list
+  st = S.withPlan(st, null); const fresh = S.todayPlan(st).filter(x => !keep.some(k => S.partKey(k) === S.partKey(x)));
+  st = S.withPlan(st, [...keep, ...fresh]); st.log[now()].pv = 3; save();
+}
+const isDoneRef = x => S.dayLog(st).done.includes(S.partKey(x));
+
+/* ---- Practice: scenes, plus the phrasebook (Tokyo) or kana drill (zero) ---- */
+function practice() {
+  const known = KANA.filter(k => st.prog.kana[k.id]).flatMap(kanaSet);
+  main.innerHTML = `<section class="head"><div class="kata" lang="ja" aria-hidden="true">れんしゅう</div><p>${zero() ? 'Drill your kana, or try a real scene.' : 'Real Japan, real speed. Make all seven scenes yours.'}</p><img alt="" src="${DARU(zero() ? 'a' : 'b', 'go')}"></section>
+    ${zero() ? `<button class="wideb kd1"><span><b>Kana drill</b><small>${known.length ? known.length > 15 ? `15 at random from the ${known.length} you’ve met` : `All ${known.length} you’ve met, shuffled` : 'Opens after your first kana lesson'}</small></span><i lang="ja" aria-hidden="true">あ</i></button>`
+      : `<a class="wideb" href="#phrases"><span><b>Trip phrasebook</b><small>Big cards to play or show at a counter</small></span><i aria-hidden="true">${fill(I.chat)}</i></a>`}
+    <h2 class="sec">Scenes <span>${SC.readyCount(st)} of 7 ready</span></h2>${zero() ? '<p class="secn">These are at full speed. Best once you can read kana.</p>' : ''}${sceneCards(st)}`;
+  main.querySelectorAll('.scene').forEach(b => b.onclick = () => { location.hash = 'scenes/' + b.dataset.id; });
+  main.querySelector('.kd1')?.addEventListener('click', () => {
+    if (!known.length) return toast('Start with Hiragana 1 on Today.');
+    const pick = known.map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 15).map(x => x[1]);
+    open({ kind: 'kdrill', title: 'Kana drill' }, { title: 'Kana drill', tip: null, learn: pick.map(c => kanaItem(c)), build: [], listen: [], manga: null, scene: null, plain: true });
+  });
+}
+async function open(ref, given = null) {
+  if (ref.kind === 'scene') { audio.unlock(); location.hash = `scenes/${ref.scene}/${ref.step}`; return; }
   await audio.unlock(); audio.music(false);
-  let part;
-  if (ref.kind === 'recall' || ref.kind === 'review') {
+  let part = given;
+  if (part) { /* made by the caller */ }
+  else if (ref.kind === 'recall' || ref.kind === 'review') {
     const items = S.recallItems(st, ref.kind);
     if (!items.length) { st = markDone(ref); save(); return route(); }
-    part = { title: ref.title, sub: `${items.length} from memory`, tip: null, learn: items.map(c => ({ ...c, isNew: false })), build: [], listen: [], manga: null, scene: null };
+    part = { title: ref.title, sub: `${items.length} from memory`, tip: null, learn: items.map(c => ({ ...c, isNew: false })), build: [], listen: [], manga: null, scene: null, plain: items.some(c => c.type === 'kana') };
   } else part = S.makePart(ref);
   if (!part) { st = markDone(ref); save(); return route(); }
-  const r = await runPart(main, part, { outfit: ref.kind === 'lesson' ? 'a' : 'b', ref });
+  const r = await runPart(main, part, { outfit: ref.kind === 'lesson' || zero() ? 'a' : 'b', ref });
   // Keep what was answered even if you left early; only a finished part moves you on.
   st = S.finish(st, r.complete ? ref : { kind: 'none' }, part, r.results, r.sec);
   if (r.complete) st = markDone(ref);
@@ -95,20 +154,29 @@ async function open(ref) {
 const markDone = ref => { const d = now(), log = S.dayLog(st, d); return { ...st, log: { ...st.log, [d]: { ...log, done: [...new Set([...log.done, S.partKey(ref)])] } } }; };
 
 /* ---- Map: only known items count ---- */
+function zeroMap() {
+  main.innerHTML = `<section class="head y"><div class="kata" lang="ja" aria-hidden="true">ちず</div><p>${goalLine()}</p><img alt="" src="${DARU('a', 'go')}"></section><section class="sheet">${lineMap(st)}</section>`;
+  main.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+    const [kind, u] = b.dataset.go.split(':'), n = kind === 'ear' ? st.prog.trip[u] || 0 : st.prog.lesson[u] || 0;
+    const p = kind === 'kana' ? kanaPart(u) : kind === 'ear' ? earPart(u, n) : lessonPart(u, n);
+    p ? open(slim(p)) : toast('This stop is done. Reviews keep it fresh.');
+  });
+}
 function map() {
+  if (zero()) return zeroMap();
   const known = new Set(Object.values(st.cards).filter(S.isKnown).map(c => c.id)), tot = totals();
   const kt = [...known].filter(i => i.startsWith('phrase:')).length, kl = [...known].filter(i => i.startsWith('word:')).length;
   const stop = (u, label, done, of) => `<span class="${done >= of ? 'on' : done ? 'half' : ''}" title="${esc(label)}">${esc(label)}</span>`;
   main.innerHTML = `<section class="head y"><div class="kata" lang="ja" aria-hidden="true">ちず</div><p>Only what you can say from memory on 3 different days counts.</p><img alt="" src="${DARU('b', 'go')}"></section>
     <section class="sheet">
       <div class="track"><h3>Trip phrases <span>${kt} / ${tot.trip}</span></h3><div class="bar2"><i style="width:${kt / tot.trip * 100}%"></i></div>
-      ${tokyoMap(TRIP_UNITS.map(u => { const d = st.prog.trip[u] || 0, of = tripChunks(u); return { label: TRIP.find(t => t.id === u).title, state: d >= of ? 'on' : d ? 'half' : '' }; }), REAL.map(s => ({ id: s.id, title: s.title, on: !!(st.scenes || {})[s.id] })))}
+      ${tokyoMap(TRIP_UNITS.map(u => { const d = st.prog.trip[u] || 0, of = tripChunks(u); return { label: TRIP.find(t => t.id === u).title, state: d >= of ? 'on' : d ? 'half' : '' }; }), REAL.map(s => ({ id: s.id, title: s.title, on: SC.isReady(st, s.id) })))}
       <div class="stops num">${TRIP_UNITS.map((u, i) => stop(u, `${i + 1}  ${TRIP.find(t => t.id === u).title}`, st.prog.trip[u] || 0, tripChunks(u))).join('')}</div>
-      <p class="maplegend"><span class="lg on"></span>Done <span class="lg half"></span>Started <span class="lg"></span>Not yet <span class="lg pin"></span>Scene practised</p></div>
+      <p class="maplegend"><span class="lg on"></span>Done <span class="lg half"></span>Started <span class="lg"></span>Not yet <span class="lg pin"></span>Scene ready</p></div>
       <div class="track"><h3>Lesson words <span>${kl} / ${tot.lesson}</span></h3><div class="bar2"><i style="width:${kl / tot.lesson * 100}%"></i></div>
       <div class="stops">${LESSON_UNITS.map((u, i) => stop(u, `${i + 1}. ${PACKS[u].title}`, st.prog.lesson[u] || 0, lessonChunks(u))).join('')}</div></div>
-      <div class="track"><h3>Scenes practised <span>${Object.keys(st.scenes || {}).length} / ${REAL.length}</span></h3>
-      <div class="stops">${REAL.map(s => `<span class="${(st.scenes || {})[s.id] ? 'on' : ''}">${esc(s.title)}</span>`).join('')}</div></div>
+      <div class="track"><h3>Scenes ready <span>${SC.readyCount(st)} / ${REAL.length}</span></h3>
+      <div class="stops">${REAL.map(s => `<span class="${SC.isReady(st, s.id) ? 'on' : SC.progress(st, s.id).step ? 'half' : ''}">${esc(s.title)}</span>`).join('')}</div></div>
       <p class="small">Learning now: ${Object.values(st.cards).filter(c => !S.isKnown(c)).length} · Known: ${known.size}</p>
     </section>`;
   // Tap a station to practise its next part; tap a scene pin to open that scene.
@@ -129,10 +197,12 @@ function daruTab() {
     <section class="sheet">
       <div class="set"><label>Her name <input type="text" class="nm" value="${esc(st.name || 'Daru')}" maxlength="20" style="max-width:55%"></label>
       <label>Your name <input type="text" class="you" value="${esc(st.you || '')}" maxlength="20" placeholder="optional" style="max-width:55%"></label></div>
+      <h3>Your path</h3><div class="seg" role="group" aria-label="Your path"><button data-p="trip" aria-pressed="${!zero()}">Going to Tokyo</button><button data-p="zero" aria-pressed="${zero()}">From zero</button></div>
       <h3>Your picture</h3><div class="avatars">${FACES.map((f, i) => `<button aria-pressed="${st.avatar === i}" data-i="${i}" aria-label="Picture ${i + 1}"><img alt="" src="${f}"></button>`).join('')}</div>
       <div class="set"><label class="toggle">Music <input type="checkbox" class="switch mu" ${st.music ? 'checked' : ''}></label>
       <label class="toggle">Type answers instead of speaking <input type="checkbox" class="switch ty" ${st.typing ? 'checked' : ''}></label></div>
-      <h3>Trip phrasebook</h3><a class="btn soft wide" href="#phrases">Open the phrasebook</a>
+      ${zero() ? '' : '<h3>Trip phrasebook</h3><a class="btn soft wide" href="#phrases">Open the phrasebook</a>'}
+      ${Object.keys(st.flags).length ? `<h3>Flagged Chinese</h3><ul class="flags">${Object.entries(st.flags).map(([ja, zh]) => `<li><span lang="ja">${esc(ja)}</span><span lang="zh-Hans">${esc(zh)}</span></li>`).join('')}</ul><button class="btn soft wide fcopy">Copy the list</button>` : ''}
       <h3>Backup code</h3><p class="small">Your progress is saved on this phone. Copy this code somewhere safe; paste it on a new phone to bring everything back.</p>
       <div class="row"><button class="btn soft mk">Make backup code</button><button class="btn soft rs">Restore from code</button></div>
       <div class="bk"></div>
@@ -140,12 +210,14 @@ function daruTab() {
         <li>Voices: AivisSpeech — かりん, まお, ほのか, コハク, にせ, fumifumi (AivisHub, ACML 1.0)</li>
         <li>Speech check: Whisper base (OpenAI, MIT) via Transformers.js</li>
         <li>Chinese meanings: Chinese Wiktionary via kaikki.org (CC BY-SA 4.0), converted with OpenCC</li>
-        <li>Draft Chinese meanings (marked DRAFT) are drafted for review and not yet checked by a native speaker</li>
+        <li>Chinese with a “not checked yet” note was drafted for this app and still needs checking</li>
         <li>Example sentences: Tatoeba (CC BY 2.0 FR)</li>
         <li>Grammar: Tae Kim’s Japanese Grammar Guide, Chinese translation jpgramma (CC BY-NC-SA)</li>
         <li>Fonts: IPAex Mincho (IPA Font License), Noto Serif SC and Source Serif 4 (SIL OFL)</li>
       </ul></section>`;
   const $ = s => main.querySelector(s);
+  main.querySelectorAll('.seg button').forEach(b => b.onclick = () => { if (st.path === b.dataset.p) return; setPath(b.dataset.p); daruTab(); toast('Path changed. Your progress on both is kept.'); });
+  $('.fcopy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(Object.entries(st.flags).map(([a, b]) => `${a} | ${b}`).join('\n')); toast('Copied.'); } catch { toast('Copying is blocked here. Take a screenshot instead.'); } });
   $('.nm').onchange = e => { st = { ...st, name: e.target.value.trim() || 'Daru' }; save(); };
   $('.you').onchange = e => { st = { ...st, you: e.target.value.trim() }; save(); };
   main.querySelectorAll('.avatars button').forEach(b => b.onclick = () => { st = { ...st, avatar: +b.dataset.i }; save(); daruTab(); });
@@ -159,18 +231,26 @@ function daruTab() {
 
 /* ---- Router ---- */
 function route() {
-  audio.stop(); document.body.classList.remove('in-part');
-  const h = location.hash.slice(1) || 'today', [tab, arg] = h.split('/');
-  tabs.querySelectorAll('a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  leaveScene(); audio.stop(); document.body.classList.remove('in-part');
+  if (!st.path) return choose();
+  tabs.hidden = false;
+  const h = location.hash.slice(1) || 'today', [tab, arg, step] = h.split('/'), lit = tab === 'scenes' || tab === 'phrases' ? 'practice' : tab;
+  tabs.querySelectorAll('a').forEach(a => a.hash === '#' + lit ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   window.scrollTo(0, 0);
-  if (tab === 'scenes' && arg) return sceneView(main, arg, { onBack: () => { location.hash = 'scenes'; }, onPracticed: (id, g, n) => { st = { ...st, scenes: { ...(st.scenes || {}), [id]: Math.max((st.scenes || {})[id] || 0, g / n) } }; save(); } });
-  if (tab === 'scenes') return sceneList(main, id => { location.hash = 'scenes/' + id; });
+  if (tab === 'scenes' && arg) {
+    audio.music(false); document.body.classList.add('in-part');
+    const planned = S.dayLog(st).plan?.find(x => x.kind === 'scene' && x.scene === arg);
+    return sceneView(main, arg, +step, { getState: () => st, onBack: () => { location.hash = planned ? 'today' : 'practice'; },
+      onResult: (id, n, ok, sec) => { const d = now(); st = SC.record(st, id, n, ok, d); const log = S.dayLog(st, d); st = { ...st, log: { ...st.log, [d]: { ...log, sec: log.sec + sec } } }; if (planned && n >= planned.step) st = markDone(planned); save(); } });
+  }
+  if (st.music) audio.music(true);
+  if (tab === 'scenes' || tab === 'practice') return practice();
   if (tab === 'phrases') return phraseList(main);
   if (tab === 'map') return map();
   if (tab === 'daru') return daruTab();
   today();
 }
-tabs.innerHTML = [['today', 'Today', I.home], ['scenes', 'Scenes', I.scenes], ['map', 'Map', I.map], ['daru', 'Daru', I.daru]].map(([h, t, i]) => `<a href="#${h}">${i.replace('<svg', '<svg fill="currentColor"')}<span>${t}</span></a>`).join('');
+tabs.innerHTML = [['today', 'Today', I.home], ['practice', 'Practice', I.scenes], ['map', 'Map', I.map], ['daru', 'Daru', I.daru]].map(([h, t, i]) => `<a href="#${h}">${i.replace('<svg', '<svg fill="currentColor"')}<span>${t}</span></a>`).join('');
 addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { audio.music(false); db.save(st); } else if (st.music && !document.body.classList.contains('in-part')) audio.music(true); });
 document.addEventListener('pointerdown', () => { audio.unlock(); if (st.music && !document.body.classList.contains('in-part')) audio.music(true); }, { once: true });

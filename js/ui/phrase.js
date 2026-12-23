@@ -1,7 +1,8 @@
-// Trip-week phrasebook: each trip place, what you say and what people say back. Tap a line to hear it.
+// Trip phrasebook: each trip place, what you say and what people say back. Tap a line for a full-screen card to play or show.
 import { TRIP } from '../data/trip.js';
-import { WORDS, LINES } from '../data/zh.js';
-import { TRIP_ROLE } from '../core/course.js';
+import { zhOf, furi, longest } from './ja.js';
+import { lineNote, wire } from './flags.js';
+import { TRIP_ROLE, plain } from '../core/course.js';
 import { clips } from '../io/voice.js';
 import * as audio from '../io/audio.js';
 import * as asr from '../io/asr.js';
@@ -9,19 +10,14 @@ import { sayLine } from './speak.js';
 import { DARU } from './fx.js';
 import { I, esc } from './icons.js';
 
-// Same convention as lessons: human Chinese when we have it, a DRAFT badge for drafted meanings, otherwise English marked EN.
-const meaning = (ja, en) => {
-  const zh = WORDS[ja]?.zh || LINES[ja]?.zh || '', draft = !WORDS[ja]?.zh && LINES[ja]?.src === 'draft';
-  if (zh) return `<span lang="zh-Hans">${esc(zh)}</span>${draft ? '<span class="badge draft" title="Drafted, not yet checked by a native speaker">DRAFT</span>' : ''}`;
-  return en ? `<span class="en">${esc(en)}</span><span class="badge" title="No human Chinese source yet">EN</span>` : '';
-};
+const meaning = (ja, en) => zhOf(ja) ? `<span lang="zh-Hans">${esc(zhOf(ja))}</span>` : en ? `<span class="en">${esc(en)}</span><span class="badge" title="No Chinese source yet">EN</span>` : '';
 // English for a reply line, taken from the matching "you say" line anywhere in the trip.
 const englishFor = ja => TRIP.flatMap(t => t.say).find(s => s[0] === ja)?.[1] || '';
 
 const row = ({ ja, kj = '', en = '', who = 'you', cls = '', tag = '' }) => `
-  <button class="pb ${cls}" data-ja="${esc(ja)}" data-who="${esc(who)}" aria-label="Play: ${esc(ja)}">
+  <button class="pb ${cls}" data-ja="${esc(ja)}" data-kj="${esc(plain(kj))}" data-en="${esc(en)}" data-who="${esc(who)}" aria-label="Open card: ${esc(ja)}">
     <span class="sp">${I.play.replace('<svg', '<svg fill="currentColor"')}</span>
-    <span class="tx">${tag ? `<small class="tag">${esc(tag)}</small>` : ''}<b lang="ja">${esc(ja)}</b>${kj ? `<i lang="ja">${esc(kj)}</i>` : ''}${meaning(ja, en) ? `<small>${meaning(ja, en)}</small>` : ''}</span>
+    <span class="tx">${tag ? `<small class="tag">${esc(tag)}</small>` : ''}<b lang="ja">${esc(ja)}</b>${kj && plain(kj) !== ja ? `<i lang="ja">${esc(plain(kj))}</i>` : ''}${meaning(ja, en) ? `<small>${meaning(ja, en)}</small>` : ''}</span>
   </button>`;
 
 function place(t, i) {
@@ -34,6 +30,19 @@ function place(t, i) {
     <h4>You say</h4>${say}
     ${t.hear.length ? `<h4>They say</h4>${hear}` : ''}
   </details>`;
+}
+
+// Full-screen card: big enough to turn round and show across a counter.
+function openCard({ ja, kj, en, who }, title, from) {
+  const d = document.createElement('dialog'); d.className = 'card-full'; d.setAttribute('aria-label', ja);
+  d.innerHTML = `<div class="ctop"><button class="sq cx" aria-label="Close">${I.x}</button><span>${esc(title)}</span></div>
+    <div class="cbig" lang="ja" style="--n:${longest(ja)}">${furi(ja, kj)}</div>
+    <p class="czh">${meaning(ja, en)}</p>${lineNote(ja)}
+    <div class="cb"><button class="btn cp">${I.play.replace('<svg', '<svg fill="currentColor"')} Play</button><button class="btn line cs">Slow</button></div>`;
+  const close = () => { audio.stop(); d.close(); d.remove(); removeEventListener('hashchange', close); from.focus(); };
+  d.querySelector('.cx').onclick = close; d.addEventListener('cancel', e => { e.preventDefault(); close(); }); addEventListener('hashchange', close);
+  d.querySelector('.cp').onclick = () => sayLine(ja, who); d.querySelector('.cs').onclick = () => sayLine(ja, who, true);
+  wire(d); document.body.append(d); d.showModal(); sayLine(ja, who);
 }
 
 const CACHE = 'tc-audio'; // kept across app updates: the service worker only clears caches named tc3-*
@@ -50,9 +59,9 @@ export function phraseUrls() {
 }
 
 export function phraseList(root) {
-  root.innerHTML = `<section class="head y"><div class="kata" lang="ja" aria-hidden="true">ことば</div><p>Tap a line to hear it. Tap again to repeat.</p><img alt="" src="${DARU('b', 'go')}"></section>
+  root.innerHTML = `<section class="head y"><div class="kata" lang="ja" aria-hidden="true">ことば</div><p>Tap a line for a big card you can play or show.</p><img alt="" src="${DARU('b', 'go')}"></section>
     <div class="phr">
-      <div class="phr-bar"><a class="btn soft" href="#today">Back to Today</a><button class="btn line save">Save audio for offline</button></div>
+      <div class="phr-bar"><a class="btn soft" href="#practice">Back</a><button class="btn line save">Save audio for offline</button></div>
       <p class="phr-note small" role="status"></p>
       <section class="prep" aria-label="Before you fly">
         <h3>Before you fly</h3>
@@ -82,9 +91,7 @@ export function phraseList(root) {
   showAudio();
   root.querySelectorAll('.pb').forEach(b => b.onclick = async () => {
     await audio.unlock();
-    b.classList.add('on');
-    await sayLine(b.dataset.ja, b.dataset.who);
-    b.classList.remove('on');
+    openCard(b.dataset, b.closest('.place').querySelector('summary b').textContent, b);
   });
   root.querySelector('.save').onclick = async e => {
     const btn = e.currentTarget, urls = phraseUrls();

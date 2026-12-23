@@ -1,69 +1,118 @@
-// Realistic scenes: listen to the whole conversation at real speed, or practise your side out loud.
+// Real-speed scenes in three steps: listen with the text, say your lines from Chinese prompts, then no text.
 import * as audio from '../io/audio.js';
 import { realClip } from '../io/voice.js';
 import { REAL } from '../data/real.js';
-import { WORDS, LINES } from '../data/zh.js';
+import * as SC from '../core/scenes.js';
 import { answer } from './speak.js';
 import { cheer, oops } from './fx.js';
 import { I, esc } from './icons.js';
+import { zhOf, isDraft, furi } from './ja.js';
+import { lineNote, wire, flagged, toggle } from './flags.js';
 
 const ART = { konbini: 'konbini', station: 'station', directions: 'station', cafe: 'cafe', restaurant: 'cafe', hotel: 'hotel', smalltalk: null };
-export const face = (sc, w) => w === 'y' ? 'assets/cast/me-calm.webp' : w === 'd' || !ART[sc.id] ? 'assets/daru/b/happy.webp' : w === 'a' ? 'assets/cast/station-guide.webp' : `assets/cast/${ART[sc.id]}-calm.webp`;
+const pose = (sc, w, p) => w === 'd' || !ART[sc.id] ? `assets/daru/b/${{ talk: 'happy', calm: 'listen', happy: 'cheer' }[p]}.webp` : w === 'a' ? 'assets/cast/station-guide.webp' : `assets/cast/${ART[sc.id]}-${p}.webp`;
+export const face = (sc, w) => w === 'y' ? 'assets/cast/me-calm.webp' : w === 'd' || !ART[sc.id] ? 'assets/daru/b/happy.webp' : pose(sc, w, 'calm');
 const who = (sc, w) => w === 'y' ? 'You' : w === 'a' ? 'Announcement' : w === 'd' ? 'Daru' : { konbini: 'Clerk', station: 'Station staff', directions: 'Station staff', cafe: 'Barista', restaurant: 'Staff', hotel: 'Front desk' }[sc.id] || 'Staff';
 const ACT = { konbini: 'konbini-scan', station: 'station-whistle', directions: 'station-guide', cafe: 'cafe-latte', restaurant: 'cafe-serve', hotel: 'hotel-key' };
-const pic = sc => ACT[sc.id] ? `assets/cast/${ACT[sc.id]}.webp` : 'assets/daru/b/happy.webp';
-// Chinese under the English; hidden on your own lines in practice so it doesn't give the answer away.
-const zhHtml = ja => {
-  const zh = WORDS[ja]?.zh || LINES[ja]?.zh; if (!zh) return '';
-  const draft = !WORDS[ja]?.zh && LINES[ja]?.src === 'draft';
-  return `<small lang="zh-Hans">${esc(zh)}${draft ? '<span class="badge draft" title="Drafted, not yet checked by a native speaker">DRAFT</span>' : ''}</small>`;
-};
-const row = (sc, [w, ja, en], i, hide = false) => `<div class="msg ${w}" data-i="${i}"><img alt="" src="${face(sc, w)}"><div class="b2"><small>${who(sc, w)}</small><span class="ja" lang="ja">${hide ? '…' : esc(ja)}</span><small>${esc(en)}</small>${hide ? '' : zhHtml(ja)}</div></div>`;
+export const pic = id => ACT[id] ? `assets/cast/${ACT[id]}.webp` : 'assets/daru/b/happy.webp';
+export const cardPic = id => ART[id] ? `assets/cast/${ART[id]}-happy.webp` : 'assets/daru/b/happy.webp';
+const fill = s => s.replace('<svg', '<svg fill="currentColor"');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const row = (sc, [w, ja, en], i) => `<div class="msg ${w}" data-i="${i}"><img alt="" src="${face(sc, w)}"><div class="b2"><small>${who(sc, w)}</small><span class="ja" lang="ja">${esc(ja)}</span>${zhOf(ja) ? `<small class="zh" lang="zh-Hans">${esc(zhOf(ja))}</small>` : ''}<small>${esc(en)}</small></div></div>`;
 
 // Plays the whole scene; returns a stop function.
-export function playScene(box, sc) {
+export function playScene(box, sc, onEnd) {
   box.innerHTML = sc.lines.map((l, i) => row(sc, l, i)).join('');
   let alive = true;
   (async () => {
     for (let i = 0; i < sc.lines.length && alive; i++) {
-      const el = box.querySelector(`[data-i="${i}"]`); el.classList.add('on'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      const ok = await audio.play(realClip(sc.id, i).url); el.classList.remove('on'); if (!ok) break;
-      await new Promise(r => setTimeout(r, 300));
+      const el = box.querySelector(`[data-i="${i}"]`); el.classList.add('on'); el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const ok = await audio.play(realClip(sc.id, i).url); el.classList.remove('on'); if (!ok) return;
+      await wait(300);
     }
+    if (alive) onEnd?.();
   })();
   return () => { alive = false; audio.stop(); };
 }
 
-export function sceneList(root, onOpen) {
-  root.innerHTML = `<section class="head"><div class="kata" lang="ja" aria-hidden="true">リアル</div><p>Real Japan, real speed. Listen, then take your side.</p><img alt="" src="assets/daru/b/go.webp"></section>
-    <div class="scenes">${REAL.map(sc => `<button class="scene" data-id="${sc.id}"><b>${esc(sc.title)}</b><small>${sc.lines.length} lines</small><img alt="" src="${pic(sc)}"></button>`).join('')}</div>`;
-  root.querySelectorAll('.scene').forEach(b => b.onclick = () => onOpen(b.dataset.id));
-}
+const dots = (st, id) => { const p = SC.progress(st, id), n = p.step + Math.min(p.days.length, SC.READY_DAYS); return `<span class="dots" aria-hidden="true">${[0, 1, 2, 3].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`; };
+export const sceneState = (st, id) => { const p = SC.progress(st, id); return SC.isReady(st, id) ? 'Ready' : p.days.length ? 'One more day' : p.step ? `Step ${p.step + 1}` : 'New'; };
+export const sceneCards = st => `<div class="scenes">${REAL.map(sc => `<button class="scene ${SC.isReady(st, sc.id) ? 'ready' : ''}" data-id="${sc.id}"><b>${esc(sc.title)}</b>${dots(st, sc.id)}<small>${sceneState(st, sc.id)}</small><img alt="" src="${pic(sc.id)}"></button>`).join('')}</div>`;
 
-export function sceneView(root, id, { onBack, onPracticed }) {
+let kill = () => {};
+export const leaveScene = () => { kill(); kill = () => {}; };
+
+// getState: the saved state now. onResult(id, step, ok, sec): a step was finished.
+export function sceneView(root, id, wanted, { getState, onBack, onResult }) {
   const sc = REAL.find(s => s.id === id); if (!sc) return onBack();
-  root.innerHTML = `<section class="head withx y"><button class="sq x" aria-label="Back to scenes">${I.x.replace('<svg', '<svg fill="currentColor"')}</button><div class="kata">${esc(sc.title)}</div><img alt="" src="${pic(sc)}"></section>
-    <div class="chatbar"><button class="btn listen">${I.play.replace('<svg', '<svg fill="currentColor"')} Listen</button><button class="btn soft practice">${I.mic} Practise</button></div><div class="chat"></div>`;
-  const chat = root.querySelector('.chat'); let stop = () => {};
-  chat.innerHTML = sc.lines.map((l, i) => row(sc, l, i)).join('');
-  root.querySelector('.x').onclick = () => { stop(); alive = false; onBack(); };
-  root.querySelector('.listen').onclick = () => { stop(); audio.unlock(); stop = playScene(chat, sc); };
-  let alive = true;
-  root.querySelector('.practice').onclick = async () => {
-    stop(); audio.unlock(); alive = true; stop = () => { alive = false; audio.stop(); };
-    chat.innerHTML = ''; let good = 0, mine = 0;
-    for (let i = 0; i < sc.lines.length && alive; i++) {
-      const [w, ja, en] = sc.lines[i];
-      chat.insertAdjacentHTML('beforeend', row(sc, sc.lines[i], i, w === 'y'));
-      const el = chat.querySelector(`[data-i="${i}"]`); el.scrollIntoView({ block: 'end', behavior: 'smooth' });
-      if (w !== 'y') { el.classList.add('on'); await audio.play(realClip(sc.id, i).url); el.classList.remove('on'); await new Promise(r => setTimeout(r, 250)); continue; }
-      mine++; el.classList.add('on');
-      const wrapBox = document.createElement('div'); wrapBox.className = 'mine'; wrapBox.innerHTML = '<div class="ans"></div>'; el.after(wrapBox); const box = wrapBox.firstChild; wrapBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      const r = await answer(box, { ja }, { auto: true }); if (!alive) return;
-      el.querySelector('.ja').textContent = ja; el.classList.remove('on'); wrapBox.remove();
-      if (r.v === 'good') { good++; cheer('b'); } else { oops('b'); }
-      await audio.play(realClip(sc.id, i).url);
-    }
-    if (alive) { chat.insertAdjacentHTML('beforeend', `<p class="donote fade">${good} of ${mine} of your lines right. ${good === mine ? 'Perfect!' : 'Try it again any time.'}</p>`); onPracticed?.(id, good, mine); }
+  const mine = sc.lines.filter(l => l[0] === 'y').length;
+  let run = null;
+  kill = () => { run?.abort(); audio.stop(); };
+  const open = step => {
+    kill(); run = new AbortController(); const sig = run.signal, t0 = Date.now();
+    const p = SC.progress(getState(), id);
+    const done = n => n === 3 ? p.days.length >= SC.READY_DAYS : p.step >= n;
+    root.innerHTML = `<div class="bar"><button class="sq x" aria-label="Leave this scene">${fill(I.x)}</button><ol class="steps">${[1, 2, 3].map(n => `<li><button data-n="${n}" class="${done(n) ? 'ok' : ''}" ${n === step ? 'aria-current="step"' : ''}>${done(n) && n !== step ? '✓' : n} ${SC.STEP_NAME[n]}</button></li>`).join('')}</ol></div><div class="sbody"></div>`;
+    root.querySelector('.x').onclick = onBack;
+    root.querySelectorAll('.steps button').forEach(b => b.onclick = () => open(+b.dataset.n));
+    window.scrollTo(0, 0);
+    const box = root.querySelector('.sbody'), sec = () => Math.round((Date.now() - t0) / 1000);
+    step === 1 ? listen(box, sig, sec) : speak(box, sig, step, sec);
   };
+
+  function listen(box, sig, sec) {
+    box.innerHTML = `<section class="shead"><h1>${esc(sc.title)}</h1><p>Listen once all the way through. Next time you take the red-haired side.</p></section><div class="chat"></div>
+      ${sc.lines.some(l => isDraft(l[1])) ? '<p class="dn on">Chinese not checked yet. <button class="fm" aria-pressed="false">Flag a wrong line</button></p>' : ''}
+      <div class="dock2 sd"><button class="btn wide play">${fill(I.play)} Listen</button></div>`;
+    const chat = box.querySelector('.chat'), dock = box.querySelector('.sd'), fm = box.querySelector('.fm');
+    let stop = () => {}, flagging = false;
+    const marks = () => chat.querySelectorAll('.msg').forEach(m => m.classList.toggle('flag', flagged(sc.lines[+m.dataset.i][1])));
+    chat.innerHTML = sc.lines.map((l, i) => row(sc, l, i)).join(''); marks();
+    chat.onclick = e => { const m = e.target.closest('.msg'); if (!m) return; const i = +m.dataset.i;
+      if (flagging) { toggle(sc.lines[i][1]); marks(); return; }
+      stop(); audio.unlock(); audio.play(realClip(id, i).url); };
+    if (fm) fm.onclick = () => { flagging = !flagging; fm.setAttribute('aria-pressed', flagging); fm.textContent = flagging ? 'Done flagging' : 'Flag a wrong line'; box.classList.toggle('flagging', flagging); };
+    sig.addEventListener('abort', () => stop());
+    const play = () => { stop(); audio.unlock();
+      stop = playScene(chat, sc, () => {
+        if (sig.aborted) return; onResult(id, 1, true, sec());
+        dock.innerHTML = `<button class="btn soft again">Listen again</button><button class="btn next">Say your lines</button>`;
+        dock.querySelector('.again').onclick = play; dock.querySelector('.next').onclick = () => open(2);
+      }); marks(); };
+    dock.querySelector('.play').onclick = play;
+  }
+
+  async function speak(box, sig, step, sec) {
+    const blind = step === 3; let good = 0, n = 0, last = null;
+    for (let i = 0; i < sc.lines.length; i++) {
+      const [w, ja] = sc.lines[i], theirs = w !== 'y'; if (theirs) last = sc.lines[i];
+      const L = last || sc.lines.find(l => l[0] !== 'y');
+      const them = last ? `<div class="bub them"><small>${who(sc, last[0])}</small><div class="say s" lang="ja">${blind ? '<span class="hid">♪ ♪ ♪</span>' : esc(last[1])}</div></div>` : '';
+      box.innerHTML = `<section class="drill"><div class="panel stagep">${them}<img class="staff" alt="" src="${pose(sc, L[0], theirs ? 'talk' : 'calm')}">
+        ${theirs ? '' : `<div class="bub me ask"><small>Your line, in Japanese</small><div class="mean big" lang="zh-Hans">${blind ? '<button class="link hint">Show a hint</button>' : esc(zhOf(ja))}</div></div>`}</div>
+        <div class="ans"><p class="status">${theirs ? 'Listen…' : ''}</p></div>${!theirs && !blind ? lineNote(ja) : ''}</section>`;
+      wire(box);
+      if (theirs) { const ok = await audio.play(realClip(id, i).url); if (sig.aborted) return; await wait(ok ? 250 : 900); if (sig.aborted) return; continue; }
+      n++; let hinted = false;
+      const h = box.querySelector('.hint'); if (h) h.onclick = () => { hinted = true; h.replaceWith(zhOf(ja)); };
+      const t = SC.target(ja), ans = box.querySelector('.ans'), r = await answer(ans, t, { signal: sig });
+      if (sig.aborted) return;
+      const ok = r.v === 'good' && !hinted; if (ok) good++;
+      const me = box.querySelector('.bub.me'); me.classList.remove('ask'); me.innerHTML = `<small>${ok ? 'You' : 'The line'}</small><div class="say s" lang="ja">${furi(t.ja, ja)}</div>`;
+      box.querySelector('.dn')?.remove();
+      r.v === 'good' ? cheer('b') : oops('b');
+      ans.innerHTML = `<div class="result ${r.v === 'good' ? 'good' : 'miss'}"><b>${ok ? 'Right.' : r.v === 'good' ? 'Right, with a hint.' : r.v === 'dunno' ? 'Here it is.' : 'Not quite.'}</b>${r.v === 'miss' && r.heard ? `<div class="small">Heard: <span class="heard" lang="ja">${esc(r.heard)}</span></div>` : ''}</div>`;
+      await audio.play(realClip(id, i).url, { rate: r.v === 'good' ? 1 : .8 }); if (sig.aborted) return;
+      await wait(r.v === 'good' ? 300 : 900); if (sig.aborted) return;
+    }
+    const ok = SC.passed(good, n); onResult(id, step, ok, sec()); audio.sfx('done', .5);
+    const days = SC.progress(getState(), id).days.length, ready = SC.isReady(getState(), id);
+    const msg = !ok ? `You need ${Math.ceil(mine * SC.PASS)} of ${mine} on your own to pass. Go again now or tomorrow.` : step === 2 ? 'Next, do it with no text at all.' : ready ? 'This scene is ready for real life.' : days ? 'Pass it once more on another day and it’s ready.' : '';
+    box.innerHTML = `<section class="fin"><h1 lang="ja">${ok ? 'やった！' : 'もういちど'}</h1><div class="hero-img"><img alt="" src="assets/daru/b/${ok ? 'cheer' : 'tease'}.webp"></div>
+      <div class="res"><p class="rs"><b>${good} of ${n}</b> lines on your own. ${msg}</p><div class="row two">${ok && step === 2 ? '<button class="btn soft bk">Finish</button><button class="btn nx3">No text</button>' : ok ? '<button class="btn wide bk">Finish</button>' : '<button class="btn soft bk">Finish</button><button class="btn re">Try again</button>'}</div></div></section>`;
+    box.querySelector('.bk').onclick = onBack;
+    box.querySelector('.nx3')?.addEventListener('click', () => open(3));
+    box.querySelector('.re')?.addEventListener('click', () => open(step));
+  }
+  open([1, 2, 3].includes(wanted) ? wanted : SC.nextStep(getState(), id));
 }

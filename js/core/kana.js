@@ -30,4 +30,13 @@ export const hira = s => String(s).replace(/[ァ-ヶ]/g, c => String.fromCharCod
 // One key for a line whatever its spacing, punctuation or script.
 export const key = s => hira(String(s ?? '').normalize('NFKC').replace(/\([^)]*\)/g, '')).replace(/[\s、。,.!?「」・〜~]/g, '');
 const long = s => s.replace(/(.)ー/g, (_, c) => c + 'ー');
+// The sound a learner types for one kana: any keyboard spelling, and ぢ/づ/を by how they sound.
+const heard = s => key(toKana(String(s).trim(), true)).replace(/ぢ/g, 'じ').replace(/づ/g, 'ず').replace(/を/g, 'お');
+export const sameSound = (typed, kana) => { const a = heard(typed); return a !== '' && a === heard(kana); };
+const RO = { し: 'shi', ち: 'chi', つ: 'tsu', ふ: 'fu', じ: 'ji', ぢ: 'ji', づ: 'zu', を: 'o', ん: 'n' };
+export function romaji(kana) {
+  const k = hira(kana); if (RO[k]) return RO[k];
+  if (k.length === 2) { const v = { ゃ: 'a', ゅ: 'u', ょ: 'o' }[k[1]], b = romaji(k[0]); return b.slice(0, -1) + (/^(sh|ch|j)i$/.test(b) ? '' : 'y') + v; }
+  return Object.keys(M).find(r => M[r] === k) || '';
+}
 export const sameAnswer = (typed, expected) => { const a = long(key(toKana(typed, true))); return a !== '' && a === long(key(expected)); };

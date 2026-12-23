@@ -24,10 +24,11 @@ async function ensureModel(box) {
 }
 
 // target: {ja, kj, kja}. opts: {dunno, who}. Renders into box (the answer area).
-export function answer(box, target, { dunno = true, auto = true } = {}) {
+export function answer(box, target, { dunno = true, auto = true, signal = null } = {}) {
   return new Promise(resolve => {
     let ctrl = null, closed = false, tries = 0;
     const end = r => { if (closed) return; closed = true; ctrl?.abort(); resolve(r); };
+    signal?.addEventListener('abort', () => { audio.duck(false); end({ v: 'quit', heard: '' }); });
     const typed = prefs.typing || !!prefs.fallback || !mic.usable();
     box.innerHTML = `
       ${typed ? `<form class="typing"><input lang="ja" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Type it in Japanese (kana or romaji)" placeholder="kana or romaji"><button class="btn">Check</button></form>`
@@ -37,7 +38,7 @@ export function answer(box, target, { dunno = true, auto = true } = {}) {
       <div class="row">${dunno ? '<button class="link dk">Don’t know</button>' : ''}${typed ? '' : '<button class="link ty">Can’t talk now</button>'}</div>`;
     const out = box.querySelector('.out');
     box.querySelector('.dk')?.addEventListener('click', () => end({ v: 'dunno', heard: '' }));
-    box.querySelector('.ty')?.addEventListener('click', () => { prefs.typing = true; ctrl?.abort(); closed = true; answer(box, target, { dunno, auto }).then(resolve); });
+    box.querySelector('.ty')?.addEventListener('click', () => { prefs.typing = true; ctrl?.abort(); closed = true; answer(box, target, { dunno, auto, signal }).then(resolve); });
     const judge = (s, heard) => {
       const v = verdict(s); tries++;
       if (v === 'near' && tries < 2) { show('near', heard, 'Close. Once more.'); audio.sfx('tap', .4); return again(); }
@@ -56,16 +57,16 @@ export function answer(box, target, { dunno = true, auto = true } = {}) {
     async function listen() {
       if (closed) return;
       ctrl?.abort(); ctrl = new AbortController();
-      if (!(await ensureModel(box))) { closed = true; return answer(box, target, { dunno, auto }).then(resolve); }
+      if (!(await ensureModel(box))) { closed = true; return answer(box, target, { dunno, auto, signal }).then(resolve); }
       btn.classList.add('on'); status(box, 'Listening… say it'); audio.duck(true);
       const r = await mic.listen({ signal: ctrl.signal, onStart: () => status(box, 'Listening…'), onLevel: lv => btn.style.setProperty('--lv', lv) });
       btn.classList.remove('on'); audio.duck(false);
       if (closed) return;
-      if (r.error) { prefs.fallback = 'The microphone is blocked, so answers are typed. Allow it in your browser settings to speak.'; closed = true; return answer(box, target, { dunno, auto }).then(resolve); }
+      if (r.error) { prefs.fallback = 'The microphone is blocked, so answers are typed. Allow it in your browser settings to speak.'; closed = true; return answer(box, target, { dunno, auto, signal }).then(resolve); }
       if (!r.pcm) { status(box, 'I didn’t hear anything. Tap the mic and say it.'); return; }
       btn.classList.add('wait'); status(box, 'Checking…');
       try { const heard = await asr.transcribe(r.pcm); btn.classList.remove('wait'); if (!heard) { status(box, 'I didn’t catch that. Tap the mic and try again.'); return; } status(box, ''); judge(score(heard, target), heard); }
-      catch (e) { console.error(e); btn.classList.remove('wait'); prefs.fallback = 'The speech check stopped working, so answers are typed for now.'; closed = true; answer(box, target, { dunno, auto }).then(resolve); }
+      catch (e) { console.error(e); btn.classList.remove('wait'); prefs.fallback = 'The speech check stopped working, so answers are typed for now.'; closed = true; answer(box, target, { dunno, auto, signal }).then(resolve); }
     }
     btn.addEventListener('click', () => { audio.unlock(); btn.classList.contains('on') ? ctrl?.abort() : listen(); });
     if (auto) listen(); else status(box, 'Tap the mic and say it');

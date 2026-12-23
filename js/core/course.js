@@ -5,6 +5,7 @@ import { TRIP } from '../data/trip.js';
 import { SCENES } from '../data/scenes.js';
 import { REAL } from '../data/real.js';
 import { WORDS, LINES } from '../data/zh.js';
+import { KANA, KANA_TIP, kanaSet } from '../data/kana.js';
 import { key } from './kana.js';
 import { kanjiOf, kanjiAll, wordKanji } from './forms.js';
 
@@ -18,7 +19,7 @@ export const TRIP_UNITS = TRIP.map(t => t.id);
 // An item: what you hear, see and must say.
 // Everyday Japanese writes these in kana; show them that way.
 const KANA_USUAL = [['今日は', 'こんにちは'], ['済みません', 'すみません'], ['有難う', 'ありがとう'], ['下さい', 'ください'], ['真っ直ぐ', 'まっすぐ'], ['ご馳走様', 'ごちそうさま'], ['美味しい', 'おいしい']];
-const plain = s => s ? KANA_USUAL.reduce((a, [k, v]) => a.split(k).join(v), s) : s;
+export const plain = s => s ? KANA_USUAL.reduce((a, [k, v]) => a.split(k).join(v), s) : s;
 export function item(ja, en, extra = {}) {
   const w = WORDS[ja], l = LINES[ja];
   const kj = plain(extra.kj || w?.kj || wordKanji(ja) || kanjiOf(ja));
@@ -51,6 +52,29 @@ export function lessonPart(id, n) {
   const scenes = SCENES[id] || [], manga = scenes.length ? scenes[Math.min(n, scenes.length - 1)] : null;
   return { kind: 'lesson', unit: id, node: n, title: p.title, sub: `Lesson ${LESSON_UNITS.indexOf(id) + 1} · part ${n + 1} of ${lessonChunks(id)}`, tip, learn, build, listen: [], scene: null, manga, newWords: learn.length, patterns: tip ? 1 : 0 };
 }
+// Starting from zero: everyday phrases learned by ear, a few a day alongside kana.
+export const EAR = [['T1', 'Say hello'], ['T8', 'Small talk'], ['T3', 'Eating out']];
+export function earPart(id, n) {
+  const p = tripPart(id, n); if (!p) return null;
+  return { ...p, ear: true, title: EAR.find(e => e[0] === id)?.[1] || p.title, sub: `${p.learn.length} spoken words, by ear`, listen: [], scene: null };
+}
+export function nextEar(prog, count = 3) {
+  const out = [];
+  for (const [u] of EAR) for (let n = prog?.[u] || 0; n < tripChunks(u) && out.length < count; n++) out.push(earPart(u, n));
+  return out;
+}
+// Kana. The id keeps the script, so あ and ア are separate cards.
+export const kanaItem = (c, isNew = false) => ({ id: 'kana:' + c, ja: c, kj: '', en: '', zh: '', type: 'kana', isNew });
+export function kanaPart(id) {
+  const u = KANA.find(k => k.id === id); if (!u) return null;
+  const set = kanaSet(u), tip = KANA_TIP[id];
+  return { kind: 'kana', unit: id, node: 0, title: u.title, sub: 'Look, listen, type it', tip: tip ? { ...tip, examples: [] } : null, learn: set.map(c => kanaItem(c, true)), build: [], listen: [], scene: null, manga: null, plain: true, newWords: 0, patterns: 0 };
+}
+export const kanaCheck = id => { const p = kanaPart(id); return p && { ...p, kind: 'kcheck', title: 'Quick check', sub: `${p.title} again`, tip: null, learn: p.learn.map(x => ({ ...x, isNew: false })) }; };
+export const nextKana = prog => { const u = KANA.find(k => !prog?.[k.id]); return u ? kanaPart(u.id) : null; };
+export const kanaDone = prog => KANA.filter(k => prog?.[k.id]).length;
+export const lessonsDone = prog => LESSON_UNITS.filter(u => (prog?.[u] || 0) >= lessonChunks(u)).length;
+
 // Words from earlier lessons count as known for sentence building.
 const PACKS_KNOWN = new Set(Object.values(PACKS).flatMap(p => p.words.map(w => key(w.jp))));
 

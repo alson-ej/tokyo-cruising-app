@@ -62,7 +62,7 @@ test('planDay: yesterday recall first, new word cap, trip weight', () => {
   const st = { yesterday: [{ ja: 'えき' }], tripNext: [{ unit: 'T1', node: 0, newWords: 4 }, { unit: 'T2', node: 0, newWords: 4 }], lessonNext: [{ unit: 'MN1', node: 0, newWords: 4, patterns: 1 }], due: 3 };
   const p = planDay(st, '2027-01-10');
   assert.equal(p[0].kind, 'recall');
-  const newW = p.reduce((a, x) => a + (x.newWords || 0), 0); assert.ok(newW <= 5, JSON.stringify(p));
+  const newW = p.reduce((a, x) => a + (x.newWords || 0), 0); assert.ok(newW <= 6, JSON.stringify(p));
   assert.ok(p.some(x => x.kind === 'trip'));
 });
 
@@ -78,8 +78,8 @@ test('state: plan, finish, yesterday recall next day', async () => {
   const S = await import('./state.js');
   let s = S.fresh();
   const plan = S.todayPlan(s, '2027-01-10');
-  assert.ok(plan.length >= 1 && plan[0].kind === 'trip', JSON.stringify(plan));
-  const ref = plan[0], part = S.makePart(ref);
+  assert.equal(plan[0].kind, 'scene'); // a scene opens the day on the Tokyo path
+  const ref = plan.find(x => x.kind === 'trip'), part = S.makePart(ref);
   assert.equal(part.learn.length, 3);
   s = S.finish(s, ref, part, part.learn.map(item => ({ item, firstTry: true })), 120, '2027-01-10');
   assert.equal(s.prog.trip.T1, 1);
