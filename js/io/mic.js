@@ -1,27 +1,38 @@
 // Hands-free capture: open the mic, wait for speech, stop after 0.8 s of silence (6 s at most once speaking).
 // Returns 16 kHz mono samples, or null when nothing was said. The stream is kept open between takes.
-let stream = null, ctx = null;
+import { recording } from './audio.js';
+let stream = null, ctx = null, opening = null, take = null;
 export const usable = () => !!navigator.mediaDevices?.getUserMedia;
-export async function open() {
-  if (stream) return true;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); return true; }
-  catch { stream = null; return false; }
+const live = () => !!stream?.getAudioTracks().some(t => t.readyState === 'live');
+const WHY = { NotAllowedError: 'blocked', SecurityError: 'blocked', NotFoundError: 'missing', NotReadableError: 'busy', AbortError: 'busy' };
+// Resolves to '' when the mic is open, or why it isn't: blocked, missing, busy, failed.
+export function open() {
+  if (live()) return Promise.resolve('');
+  return opening ??= (async () => {
+    close(); recording(true);
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); return ''; }
+    catch (e) { console.error('mic:', e.name, e.message); recording(false); return WHY[e.name] || 'failed'; }
+    finally { opening = null; }
+  })();
 }
-export function close() { stream?.getTracks().forEach(t => t.stop()); stream = null; ctx?.close().catch(() => {}); ctx = null; }
-const SIL = 0.8, MAX = 6, WAIT = 8;
+export function close() { take?.(); recording(false); stream?.getTracks().forEach(t => t.stop()); stream = null; ctx?.close().catch(() => {}); ctx = null; }
+const SIL = 0.8, MAX = 6, WAIT = 8, DEAD = 4;
 export function listen({ onStart, onLevel, signal } = {}) {
   return new Promise(async resolve => {
-    if (!stream && !(await open())) return resolve({ error: 'blocked' });
+    const why = await open(); if (why) return resolve({ error: why });
+    if (signal?.aborted) { if (!take) close(); return resolve({ pcm: null }); } // you left while the phone was asking
     ctx ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume().catch(() => {}); // not awaited: it can wait forever
     const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(2048, 1, 1), sr = ctx.sampleRate;
     const chunks = []; let t = 0, floor = 0.01, calib = 0, started = -1, lastLoud = 0, done = false;
-    const finish = ok => { if (done) return; done = true; node.disconnect(); src.disconnect(); resolve(ok ? { pcm: down(chunks, sr) } : { pcm: null }); };
+    const finish = ok => { if (done) return; done = true; clearTimeout(dead); if (take === drop) take = null; node.disconnect(); src.disconnect(); resolve(ok === 'dead' ? { error: 'failed' } : ok ? { pcm: down(chunks, sr) } : { pcm: null }); };
+    const drop = () => finish(false); take?.(); take = drop;
+    const dead = setTimeout(() => { if (!t) { finish('dead'); close(); } }, DEAD * 1000); // open, but no sound ever arrives
     signal?.addEventListener('abort', () => finish(false));
     node.onaudioprocess = e => {
       const x = e.inputBuffer.getChannelData(0); let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i];
       const rms = Math.sqrt(s / x.length), dt = x.length / sr; t += dt; onLevel?.(Math.min(1, rms * 12));
-      if (t < 0.3) { floor = Math.max(floor, rms * 1.0); calib++; chunks.push(new Float32Array(x)); return; }
+      if (t < 0.3) { floor = Math.min(0.02, Math.max(floor, rms)); calib++; chunks.push(new Float32Array(x)); return; }
       const loud = rms > Math.max(0.015, floor * 2.2);
       chunks.push(new Float32Array(x)); if (chunks.length > 8 && started < 0) chunks.shift(); // keep a short lead-in
       if (loud) { lastLoud = t; if (started < 0) { started = t; onStart?.(); } }

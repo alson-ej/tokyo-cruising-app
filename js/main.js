@@ -1,6 +1,7 @@
 // Tokyo Cruising v3: tabs, Today, Map, Daru. State lives on the phone.
 import * as db from './io/db.js';
 import * as audio from './io/audio.js';
+import * as mic from './io/mic.js';
 import { day, daysBetween, addDays, TRIP_START, TRIP_END } from './core/dates.js';
 const PHRASE_FROM = addDays(TRIP_START, -7); // the phrasebook button shows from a week before the trip
 import * as S from './core/state.js';
@@ -231,7 +232,7 @@ function daruTab() {
 
 /* ---- Router ---- */
 function route() {
-  leaveScene(); audio.stop(); document.body.classList.remove('in-part');
+  leaveScene(); mic.close(); audio.stop(); document.body.classList.remove('in-part');
   if (!st.path) return choose();
   tabs.hidden = false;
   const h = location.hash.slice(1) || 'today', [tab, arg, step] = h.split('/'), lit = tab === 'scenes' || tab === 'phrases' ? 'practice' : tab;
@@ -252,7 +253,7 @@ function route() {
 }
 tabs.innerHTML = [['today', 'Today', I.home], ['practice', 'Practice', I.scenes], ['map', 'Map', I.map], ['daru', 'Daru', I.daru]].map(([h, t, i]) => `<a href="#${h}">${i.replace('<svg', '<svg fill="currentColor"')}<span>${t}</span></a>`).join('');
 addEventListener('hashchange', route);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { audio.music(false); db.save(st); } else if (st.music && !document.body.classList.contains('in-part')) audio.music(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { mic.close(); audio.music(false); db.save(st); } else if (st.music && !document.body.classList.contains('in-part')) audio.music(true); });
 document.addEventListener('pointerdown', () => { audio.unlock(); if (st.music && !document.body.classList.contains('in-part')) audio.music(true); }, { once: true });
 // A new day while the app stays open: refresh Today.
 let shown = now(); setInterval(() => { if (now() !== shown) { shown = now(); if (!document.body.classList.contains('in-part')) route(); } }, 60000);

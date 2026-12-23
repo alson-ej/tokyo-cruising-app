@@ -2,8 +2,12 @@
 let ac = null, cur = null, turn = 0, musicEl = null;
 const cache = new Map();
 const ctx = () => ac ??= new (window.AudioContext || window.webkitAudioContext)();
+// iPhone audio mode. Safari refuses the mic in 'playback', so recording switches it and taps must not switch it back.
+let rec = false;
+const mode = () => { try { if (navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch { /* old browser */ } };
+export function recording(on) { rec = on; mode(); }
 export async function unlock() {
-  const c = ctx(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* old browser */ }
+  const c = ctx(); mode();
   if (c.state !== 'running') await c.resume().catch(() => {});
 }
 const load = url => { if (!cache.has(url)) cache.set(url, fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then(b => ctx().decodeAudioData(b)).catch(e => { cache.delete(url); throw e; })); return cache.get(url); };
@@ -14,6 +18,7 @@ export async function play(url, { rate = 1, seg = null } = {}) {
   if (!url) return false; stop(); const me = turn;
   try {
     const buf = await load(url); if (me !== turn) return false;
+    if (ctx().state !== 'running') ctx().resume().catch(() => {}); // the phone can pause sound when the mic opens
     const s = ctx().createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; s.connect(ctx().destination); cur = s;
     const [st, len] = seg || [0, 0];
     return await new Promise(ok => { s.onended = () => ok(me === turn); len ? s.start(0, st, len) : s.start(0, st); });

@@ -8,6 +8,13 @@ import { sameAnswer } from '../core/kana.js';
 import { I, esc } from './icons.js';
 
 export const prefs = { typing: false, fallback: '' };
+const WHY = {
+  blocked: 'The microphone is blocked. Allow it for this site in your browser settings, then tap “Use the mic”. You can type for now.',
+  missing: 'No microphone was found. You can type for now.',
+  busy: 'Another app is using the microphone. Close it, then tap “Use the mic”. You can type for now.',
+  failed: 'The microphone didn’t start. Tap “Use the mic” to try again, or type for now.',
+  none: 'This browser can’t use the microphone. Open the app in Safari or Chrome to speak. You can type for now.',
+};
 const status = (box, t) => { const s = box.querySelector('.status'); if (s) s.textContent = t; };
 
 // Play a line in the right voice. slow = 0.8x for showing what was wrong.
@@ -29,16 +36,18 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
     let ctrl = null, closed = false, tries = 0;
     const end = r => { if (closed) return; closed = true; ctrl?.abort(); resolve(r); };
     signal?.addEventListener('abort', () => { audio.duck(false); end({ v: 'quit', heard: '' }); });
-    const typed = prefs.typing || !!prefs.fallback || !mic.usable();
+    const can = mic.usable(), note = prefs.fallback || (can || prefs.typing ? '' : WHY.none);
+    const typed = prefs.typing || !!prefs.fallback || !can;
     box.innerHTML = `
       ${typed ? `<form class="typing"><input lang="ja" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Type it in Japanese (kana or romaji)" placeholder="kana or romaji"><button class="btn">Check</button></form>`
         : `<button class="mic" aria-label="Speak"><span class="ring"></span>${I.mic}</button>`}
-      <p class="status" role="status" aria-live="polite">${typed && prefs.fallback ? esc(prefs.fallback) : ''}</p>
+      <p class="status" role="status" aria-live="polite">${typed ? esc(note) : ''}</p>
       <div class="out"></div>
-      <div class="row">${dunno ? '<button class="link dk">Don’t know</button>' : ''}${typed ? '' : '<button class="link ty">Can’t talk now</button>'}</div>`;
+      <div class="row">${dunno ? '<button class="link dk">Don’t know</button>' : ''}${typed ? (can ? '<button class="link um">Use the mic</button>' : '') : '<button class="link ty">Can’t talk now</button>'}</div>`;
     const out = box.querySelector('.out');
     box.querySelector('.dk')?.addEventListener('click', () => end({ v: 'dunno', heard: '' }));
     box.querySelector('.ty')?.addEventListener('click', () => { prefs.typing = true; ctrl?.abort(); closed = true; answer(box, target, { dunno, auto, signal }).then(resolve); });
+    box.querySelector('.um')?.addEventListener('click', () => { prefs.typing = false; prefs.fallback = ''; closed = true; audio.unlock(); answer(box, target, { dunno, auto: true, signal }).then(resolve); });
     const judge = (s, heard) => {
       const v = verdict(s); tries++;
       if (v === 'near' && tries < 2) { show('near', heard, 'Close. Once more.'); audio.sfx('tap', .4); return again(); }
@@ -62,7 +71,7 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
       const r = await mic.listen({ signal: ctrl.signal, onStart: () => status(box, 'Listening…'), onLevel: lv => btn.style.setProperty('--lv', lv) });
       btn.classList.remove('on'); audio.duck(false);
       if (closed) return;
-      if (r.error) { prefs.fallback = 'The microphone is blocked, so answers are typed. Allow it in your browser settings to speak.'; closed = true; return answer(box, target, { dunno, auto, signal }).then(resolve); }
+      if (r.error) { prefs.fallback = WHY[r.error] || WHY.failed; closed = true; return answer(box, target, { dunno, auto, signal }).then(resolve); }
       if (!r.pcm) { status(box, 'I didn’t hear anything. Tap the mic and say it.'); return; }
       btn.classList.add('wait'); status(box, 'Checking…');
       try { const heard = await asr.transcribe(r.pcm); btn.classList.remove('wait'); if (!heard) { status(box, 'I didn’t catch that. Tap the mic and try again.'); return; } status(box, ''); judge(score(heard, target), heard); }
