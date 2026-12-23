@@ -35,7 +35,7 @@ function place(t, i) {
   </details>`;
 }
 
-const CACHE = 'tc3-v6'; // must match the cache name in sw.js
+const CACHE = 'tc3-v7'; // must match the cache name in sw.js
 
 // Every clip the phrasebook plays, so it can be saved for use without signal.
 export function phraseUrls() {

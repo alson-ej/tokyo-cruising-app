@@ -11,7 +11,10 @@ function one(k, who) {
   if (who && who !== 'you' && STAFF.has(k)) return { url: `assets/staff/${hash(k)}.mp3` };
   return ME.has(k) ? { url: `assets/me/${hash(k)}.mp3` } : packed(VOXD, k);
 }
+// Daru's trip lines with no packed clip: the same sentences, read by Daru in the Small-talk scene (real speed).
+const DARU_REAL = { 'どちらから きましたか': 'assets/real/smalltalk-01.mp3', 'にほんごが じょうずですね': 'assets/real/smalltalk-02.mp3' };
 export function clips(text, who = 'you') {
+  if (who === 'daru' && DARU_REAL[text]) return [{ url: DARU_REAL[text] }];
   const whole = one(key(text), who); if (whole) return [whole];
   const parts = String(text ?? '').split(/[。！？!?、]+/).map(key).filter(Boolean).map(k => one(k, who));
   return parts.length && parts.every(Boolean) ? parts : [];

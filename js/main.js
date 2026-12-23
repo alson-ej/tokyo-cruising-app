@@ -1,7 +1,8 @@
 // Tokyo Cruising v3: tabs, Today, Map, Daru. State lives on the phone.
 import * as db from './io/db.js';
 import * as audio from './io/audio.js';
-import { day, daysBetween, TRIP_START, TRIP_END } from './core/dates.js';
+import { day, daysBetween, addDays, TRIP_START, TRIP_END } from './core/dates.js';
+const PHRASE_FROM = addDays(TRIP_START, -7); // the phrasebook button shows from a week before the trip
 import * as S from './core/state.js';
 import { encode, decode } from './core/backup.js';
 import { nextParts, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks, totals, tripPart } from './core/course.js';
@@ -53,7 +54,7 @@ function cardArt(x, i) {
 }
 function today() {
   const p = plan(), log = S.dayLog(st), next = nextUp(), mins = Math.round(log.sec / 60), toTrip = daysBetween(now(), TRIP_START);
-  const inTrip = now() >= TRIP_START && now() <= TRIP_END; // trip week: offer the phrasebook on Today
+  const inTrip = now() >= PHRASE_FROM && now() <= TRIP_END; // from a week before the trip to the end: offer the phrasebook on Today
   main.innerHTML = `<section class="hero">${CITY}${TRAIN}<div class="kata" lang="ja" aria-hidden="true">トー<br>キョー</div>
       ${toTrip > 0 ? `<div class="days"><b>${toTrip}</b>days to<br>Tokyo</div>` : ''}
       <button class="sq mus" aria-label="Music" aria-pressed="${!!st.music}">${I.sound.replace('<svg', '<svg fill="currentColor"')}</button>
