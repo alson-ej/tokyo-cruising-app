@@ -7,7 +7,7 @@ import { clips } from '../io/voice.js';
 import * as audio from '../io/audio.js';
 import * as asr from '../io/asr.js';
 import { sayLine } from './speak.js';
-import { DARU } from './fx.js';
+import { bg, UNIT } from './places.js';
 import { I, esc } from './icons.js';
 
 const meaning = (ja, en) => zhOf(ja) ? `<span lang="zh-Hans">${esc(zhOf(ja))}</span>` : en ? `<span class="en">${esc(en)}</span><span class="badge" title="No Chinese source yet">EN</span>` : '';
@@ -26,7 +26,7 @@ function place(t, i) {
   const hear = t.hear.map(([ja, en, reply]) => row({ ja, en, who, tag: 'They say' })
     + (reply ? row({ ja: reply, en: englishFor(reply), tag: 'Your answer', cls: 'answer' }) : '')).join('');
   return `<details class="place"${i === 0 ? ' open' : ''}>
-    <summary><span class="no">${i + 1}</span><span class="pt"><b>${esc(t.title)}</b><small>${esc(t.scene)}</small></span></summary>
+    <summary>${bg(UNIT[t.id])}<span class="no">${i + 1}</span><span class="pt"><b>${esc(t.title)}</b><small>${esc(t.scene)}</small></span></summary>
     <h4>You say</h4>${say}
     ${t.hear.length ? `<h4>They say</h4>${hear}` : ''}
   </details>`;
@@ -59,7 +59,7 @@ export function phraseUrls() {
 }
 
 export function phraseList(root) {
-  root.innerHTML = `<section class="head y"><div class="kata" lang="ja" aria-hidden="true">ことば</div><p>Tap a line for a big card you can play or show.</p><img alt="" src="${DARU('b', 'go')}"></section>
+  root.innerHTML = `<header class="hd"><h1 class="kata" lang="ja" aria-label="Phrasebook">ことば</h1></header><p class="secn">Tap a line for a big card you can play or show.</p>
     <div class="phr">
       <div class="phr-bar"><a class="btn soft" href="#practice">Back</a><button class="btn line save">Save audio for offline</button></div>
       <p class="phr-note small" role="status"></p>

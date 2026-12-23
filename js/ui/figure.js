@@ -13,8 +13,8 @@ export function nod(fig) { if (!fig) return; fig.classList.remove('nod'); void f
 // People stand below the speech bubbles, however long the words are; the panel cuts them off lower down instead of covering a face.
 export function standBelow(panel) {
   const talk = panel.querySelector('.talkcol'), fit = () => {
-    const h = panel.clientHeight, need = talk.offsetTop + talk.offsetHeight + 8;
-    panel.style.setProperty('--top', `${Math.round(Math.min(Math.max(need, h - 330), h - 120))}px`);
+    const h = panel.clientHeight, need = talk.offsetTop + talk.offsetHeight + 14;
+    panel.style.setProperty('--top', `${Math.round(Math.min(Math.max(need, h - 440), h - 130))}px`);
   };
   fit(); if (window.ResizeObserver) { const o = new ResizeObserver(() => panel.isConnected ? fit() : o.disconnect()); o.observe(talk); o.observe(panel); }
 }

@@ -26,7 +26,7 @@ export function tokyoMap(trip, scenes) {
       <text x="${tx}" y="${ty + 13}" text-anchor="${a}" class="kj" lang="ja">${k}</text></g>`;
   }).join('');
   const pins = scenes.map(s => { const p = PIN[s.id]; if (!p) return '';
-    return `<g class="pin ${s.on ? 'on' : ''}" transform="translate(${p[0]} ${p[1]})" data-pin="${s.id}" role="button" tabindex="0" aria-label="${esc(s.title)}"><title>${esc(s.title)}</title>
+    return `<g class="pin ${s.on ? 'on' : s.half ? 'half' : ''}" transform="translate(${p[0]} ${p[1]})" data-pin="${s.id}" role="button" tabindex="0" aria-label="${esc(s.title)}"><title>${esc(s.title)}</title>
       <path d="M0 0 C-7 -9 -9 -13 -9 -17 A9 9 0 1 1 9 -17 C9 -13 7 -9 0 0Z"/><circle cy="-17" r="3.4" class="hole"/><text y="12" text-anchor="middle" class="pl">${SHORT[s.id]}</text></g>`; }).join('');
   // Light each route leg once the station it starts from is finished.
   const lit = STN.slice(0, -1).map(([x, y], i) => { if (trip[i]?.state !== 'on') return ''; const [x2, y2] = STN[i + 1]; return `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" class="lit"/>`; }).join('');

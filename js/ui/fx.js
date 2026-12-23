@@ -12,17 +12,23 @@ export function cheer(outfit = 'a') {
   // One calm stamp on the panel, Daru peeks in, a short tick. Same frame for all three.
   document.querySelectorAll('.stamp').forEach(e => e.remove());
   const host = document.querySelector('.panel') || document.body;
+  flash();
   const st = document.createElement('b'); st.className = 'stamp'; st.lang = 'ja'; st.textContent = 'ばっちり'; host.append(st);
   setTimeout(() => st.remove(), 1100);
   audio.sfx('good', .55); pop(outfit, 'cheer'); navigator.vibrate?.(18);
 }
 // Most right answers: a small tick while the screen moves on. Three in a row gets the full cheer.
 let streak = 0;
+// Speed lines behind the people, and the mic turns into a tick.
+function flash() {
+  const b = document.querySelector('.stg .burst'); if (b) { b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
+  document.querySelector('.ans .mic')?.classList.add('yes');
+}
 export function right(outfit = 'a') {
   if (++streak % 3 === 0) return cheer(outfit);
   document.querySelectorAll('.tick').forEach(e => e.remove());
   const t = document.createElement('b'); t.className = 'tick'; t.textContent = '✓'; t.setAttribute('aria-hidden', 'true');
-  (document.querySelector('.panel') || document.body).append(t); setTimeout(() => t.remove(), 700);
+  (document.querySelector('.panel') || document.body).append(t); setTimeout(() => t.remove(), 700); flash();
   audio.sfx('tap', .5); navigator.vibrate?.(10);
 }
 export const newRun = () => { streak = 0; };

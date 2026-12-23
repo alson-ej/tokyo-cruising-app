@@ -3,7 +3,8 @@
 // Resolves to { results: [{item, firstTry}], complete, sec }.
 import { makeQueue } from '../core/queue.js';
 import * as audio from '../io/audio.js';
-import { answer, showMiss, sayLine } from './speak.js';
+import { answer, showMiss, sayLine, resting } from './speak.js';
+import { bg, place, placeOf, askPlace } from './places.js';
 import { furi, longest } from './ja.js';
 import { lineNote, wire } from './flags.js';
 import { romaji, sameSound } from '../core/kana.js';
@@ -12,7 +13,7 @@ import { I, esc } from './icons.js';
 import { key } from '../core/kana.js';
 import { clips, askClip, sayClips } from '../io/voice.js';
 import { realScene } from '../core/course.js';
-import { playScene } from './scene.js';
+import { playStage } from './scene.js';
 import { partner, staffPose, mePose, me as mePic } from './cast.js';
 import { figure, setPose, standBelow, talking, nod } from './figure.js';
 import { comicsFor } from '../core/manga.js';
@@ -27,7 +28,7 @@ const NEXT = 300; // pause between a right answer and the next word
 
 export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   const t0 = Date.now(), results = new Map(); let quit = false, stopKana = () => {};
-  const isTrip = ref?.kind === 'trip' || !!part.ask; let placeName = ref?.ear ? 'Say it out loud' : '';
+  const isTrip = ref?.kind === 'trip' || !!part.ask; let placeName = '', spot = placeOf(ref); new Image().src = place(spot);
   document.body.classList.add('in-part'); newRun(); window.scrollTo(0, 0);
   let role = part.ask?.[0]?.role || partner(ref).role; const comics = part.plain ? [] : comicsFor(part);
   for (const m of ['speak', 'stand', 'listen', 'glad', 'think']) new Image().src = mePic(m).src;
@@ -52,16 +53,16 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
       old.classList.toggle('cool', cool); pose(me, her);
       if ($('.cut')) { $('.cut img').src = DARU(outfit, cool ? 'tease' : 'listen'); $('.cut figcaption').textContent = daru; }
       $('.talkcol').innerHTML = (!isTrip && daru ? `<div class="dl">${esc(daru)}</div>` : '') + bubbles;
-      const box = document.createElement('div'); box.className = 'ans'; $('.ans').replaceWith(box); // a new box, so a late answer can't write into it
+      const box = document.createElement('div'); box.className = 'ans'; box.innerHTML = resting(); $('.ans').replaceWith(box); // a new box, so a late answer can't write into it
       while (box.nextSibling) box.nextSibling.remove();
       if (note) box.insertAdjacentHTML('afterend', lineNote(note.ja));
       wire(body); return box;
     }
     const cut = isTrip && daru ? `<figure class="cut"><img alt="" src="${DARU(outfit, cool ? 'tease' : 'listen')}"><figcaption>${esc(daru)}</figcaption></figure>` : '';
     const dl = !isTrip && daru ? `<div class="dl">${esc(daru)}</div>` : '';
-    body.innerHTML = `<section class="drill steady ${cool ? 'cool' : ''}"><div class="panel"><span class="where">${esc(placeName || partner(ref).place)}</span>${cut}
+    body.innerHTML = `<section class="drill steady ${cool ? 'cool' : ''}"><div class="panel stg">${bg(spot)}<div class="burst"></div>${cut}
       <div class="talkcol">${dl}${bubbles}</div>${figure('actor', staffPose(role, her))}${figure('meimg', mePic(me))}</div>
-      <div class="ans"></div>${note ? lineNote(note.ja) : ''}</section>`;
+      <div class="ans">${resting()}</div>${note ? lineNote(note.ja) : ''}</section>`;
     wire(body); standBelow(body.querySelector('.panel'));
     return body.querySelector('.ans');
   };
@@ -90,7 +91,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   });
 
   async function tip(t) {
-    body.innerHTML = `<section class="tipbox"><div class="tiptop"><img alt="" src="${DARU('a', 'go')}"><b>Daru’s<br>grammar note</b></div><div class="tipin">
+    body.innerHTML = `<section class="tipbox"><div class="tiptop">${bg(spot)}<img alt="" src="${DARU('a', 'go')}"><b>Daru’s<br>grammar note</b></div><div class="tipin">
       ${t.pattern ? `<div class="pat" lang="ja">${esc(t.pattern)}</div>` : ''}${t.text.map(p => `<p>${esc(p)}</p>`).join('')}
       ${(t.examples || []).map(x => `<button class="exb" data-ja="${esc(x.ja)}">${svgc(I.play, 16)} <span lang="ja">${esc(x.ja)}</span><br><small>${meaning(x)}</small></button>`).join('')}
       <button class="btn wide go">Got it!</button></div></section>`;
@@ -134,8 +135,8 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   // One kana. teach: see it, hear it, say it. recall: type its sound. copy: after a miss, type it with the answer showing.
   function kana(x, mode) {
     const ro = romaji(x.ja), show = mode !== 'recall';
-    body.innerHTML = `<section class="drill ${show ? '' : 'cool'}"><div class="panel kp"><span class="where">${show ? 'New sound' : 'From memory'}</span>
-      <div class="kbig" lang="ja">${esc(x.ja)}</div><div class="kro">${show ? esc(ro) : '&nbsp;'}</div><button class="btn soft hear" ${show ? '' : 'hidden'}>${svgc(I.play)} Hear it</button><img class="kd" alt="" src="${DARU(outfit, show ? 'go' : 'listen')}"></div>
+    body.innerHTML = `<section class="drill ${show ? '' : 'cool'}"><div class="panel stg kp">${bg(spot)}<div class="burst"></div>
+      <div class="ktile"><span class="where">${show ? 'New sound' : 'From memory'}</span><div class="kbig" lang="ja">${esc(x.ja)}</div><div class="kro">${show ? esc(ro) : '&nbsp;'}</div><button class="btn soft hear" ${show ? '' : 'hidden'}>${svgc(I.play)} Hear it</button></div><img class="kd" alt="" src="${DARU(outfit, show ? 'happy' : 'listen')}"></div>
       <div class="ans">${mode === 'teach' ? '<p class="status">Say it out loud, then go on.</p><button class="btn wide nx1">Next</button>'
         : `<form class="typing"><input inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Type the sound in letters" placeholder="the sound, in letters"><button class="btn">Check</button></form><p class="status" role="status">${mode === 'copy' ? 'Type it once with me.' : 'Which sound is this?'}</p>${mode === 'recall' ? '<button class="link dk">Don’t know</button>' : ''}`}</div></section>`;
     const say = () => sayLine(x.ja, 'kana'), $ = q => body.querySelector(q);
@@ -186,7 +187,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   // A staff question out of nowhere: sound only. A miss shows the words and asks again; a second miss shows an answer and moves on.
   async function askStep(q) {
     if (role !== q.role || placeName !== q.place) body.innerHTML = ''; // someone else, somewhere else
-    role = q.role; placeName = q.place; let tries = 0, clean = true, r;
+    role = q.role; placeName = q.place; spot = askPlace(q); let tries = 0, clean = true, r;
     const daru = t => role === 'daru' ? '' : t;
     const words = `<div class="say s" lang="ja">${marked(q.q)}</div><div class="mean"><span lang="zh-Hans">${esc(q.zh)}</span></div>`;
     const ask = () => { pose('listen', 'speak'); return talking(them(), audio.sequence([askClip(q)])); };
@@ -216,8 +217,8 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
     if (part.scene) {
       const sc = realScene(part.scene);
       if (sc) {
-        body.innerHTML = `<section class="page"><h2>Real speed · ${esc(sc.title)}</h2><div class="chat"></div><div class="dock2"><button class="btn wide go">Continue</button></div></section>`;
-        const stop = playScene(body.querySelector('.chat'), sc);
+        body.innerHTML = `<section class="drill"><div class="stagebox"></div><div class="dock2 flat"><button class="btn wide go">Continue</button></div></section>`;
+        const stop = playStage(body.querySelector('.stagebox'), sc);
         await new Promise(r => body.querySelector('.go').onclick = () => { stop(); r(); });
       }
     }

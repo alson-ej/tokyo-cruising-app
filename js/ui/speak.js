@@ -31,6 +31,8 @@ async function ensureModel(box) {
   catch (e) { console.error(e); prefs.fallback = 'The speech check could not load on this phone, so answers are typed for now.'; return false; }
 }
 
+// The answer area while someone else is talking: the mic is there, resting, so nothing jumps when it's your turn.
+export const resting = (t = 'Listen…') => prefs.typing || prefs.fallback || !mic.usable() ? `<p class="status">${t}</p>` : `<button class="mic" disabled aria-hidden="true">${I.mic}</button><p class="status">${t}</p>`;
 // target: {ja, kj, kja}. opts: {dunno, who}. Renders into box (the answer area).
 export function answer(box, target, { dunno = true, auto = true, signal = null } = {}) {
   return new Promise(resolve => {
@@ -39,12 +41,13 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
     signal?.addEventListener('abort', () => { audio.duck(false); end({ v: 'quit', heard: '' }); });
     const can = mic.usable(), note = prefs.fallback || (can || prefs.typing ? '' : WHY.none);
     const typed = prefs.typing || !!prefs.fallback || !can;
+    box.classList.toggle('typed', typed);
     box.innerHTML = `
       ${typed ? `<form class="typing"><input lang="ja" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Type it in Japanese (kana or romaji)" placeholder="kana or romaji"><button class="btn">Check</button></form>`
         : `<button class="mic" aria-label="Speak"><span class="ring"></span>${I.mic}</button>`}
       <p class="status" role="status" aria-live="polite">${typed ? esc(note) : ''}</p>
       <div class="out"></div>
-      <div class="row">${dunno ? '<button class="link dk">Don’t know</button>' : ''}${typed ? (can ? '<button class="link um">Use the mic</button>' : '') : '<button class="link ty">Can’t talk now</button>'}</div>`;
+      <div class="row">${dunno ? '<button class="link dk">Don’t know</button>' : ''}${typed ? (can ? '<button class="link um">Use the mic</button>' : '') : '<button class="link ty">Type</button>'}</div>`;
     const out = box.querySelector('.out');
     box.querySelector('.dk')?.addEventListener('click', () => end({ v: 'dunno', heard: '' }));
     box.querySelector('.ty')?.addEventListener('click', () => { prefs.typing = true; ctrl?.abort(); closed = true; answer(box, target, { dunno, auto, signal }).then(resolve); });
