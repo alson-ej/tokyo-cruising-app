@@ -91,3 +91,13 @@ test('the offline cache lists every module the app loads, and every listed file 
 function TRIP_ROLE_OF(t) {
   return { T1: 'konbini', T2: 'konbini', T3: 'cafe', T4: 'konbini', T5: 'station', T6: 'station', T7: 'hotel', T8: 'daru' }[t.id];
 }
+
+test('a trip line borrowed from a scene is spoken by Daru there, and your country is Malaysia', async () => {
+  const { realClip } = await load('../io/voice.js');
+  for (const ja of ['どちらから きましたか', 'にほんごが じょうずですね']) {
+    const url = clips(ja, 'daru')[0].url, sc = REAL.find(s => url.includes(s.id)), i = sc.lines.findIndex((_, n) => realClip(sc.id, n).url === url);
+    assert.equal(sc.lines[i]?.[0], 'd', ja);
+  }
+  for (const s of REAL) s.lines.forEach((_, i) => assert.ok(onDisk(realClip(s.id, i).url)));
+  assert.ok(!JSON.stringify(REAL).includes('中国'));
+});

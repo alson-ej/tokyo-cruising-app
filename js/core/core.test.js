@@ -35,8 +35,8 @@ test('srs: intervals, cap, known after 3 separate days', () => {
   c = review(c, true, '2027-01-05'); assert.equal(isKnown(c), false);
   c = review(c, true, '2027-01-12'); assert.equal(isKnown(c), true);
   c = review(c, false, '2027-01-30'); assert.equal(c.box, 0); assert.equal(c.due, '2027-01-31');
-  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i, { id: i, due: '2027-01-01' }]));
-  assert.equal(dueCards(many, '2027-01-02').length, 15);
+  const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i, { id: i, due: '2027-01-01' }]));
+  assert.equal(dueCards(many, '2027-01-02').length, 25);
 });
 
 test('queue: teach, recall after 2 others, recall again later; dunno forces a copy', () => {

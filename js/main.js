@@ -32,6 +32,10 @@ connect(() => st.flags, f => { st = { ...st, flags: f }; save(); });
 const zero = () => st.path === 'zero';
 const fill = s => s.replace('<svg', '<svg fill="currentColor"');
 prefs.typing = !!st.typing;
+// Ask the phone not to clear saved progress when it runs low on space.
+const kept = async () => { try { return (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch { return false; } };
+if (st.path) kept();
+const backedUp = () => { st = { ...st, backup: now() }; save(); };
 const now = () => day();
 
 /* ---- Daru's line: rules, not AI ---- */
@@ -39,6 +43,7 @@ function daruLine() {
   const t = now(), toTrip = daysBetween(t, TRIP_START), y = S.yesterdayItems(st).length, log = S.dayLog(st), h = new Date().getHours(), name = st.you || '';
   const hi = h < 11 ? 'Morning' : h < 18 ? 'Hey' : 'Evening';
   const nx = nextUp();
+  if (nx && plan().some(x => x.held)) return `Lots of old words are waiting. We clear those first today. New ones come after.`;
   if (zero()) {
     if (!nx) return `All done for today. Sleep on it — tomorrow I'll check what stuck.`;
     if (nx.kind === 'kana') return nx.unit === 'K1' ? `Ten sounds today. Then you’ll say hello for real.` : `${hi}${name ? ' ' + name : ''}! New shapes today. Look, listen, say them out loud.`;
@@ -87,7 +92,10 @@ function today() {
       : `<button class="nx more"><span class="nxt"><small>${mins ? `${mins} min today` : 'Today'}</small><b>Today’s plan is done</b><span>Stop here, or add a little.</span></span><img class="nxi" alt="" src="${DARU(zero() ? 'a' : 'b', 'tease')}"><span class="gobar">Keep going</span></button>`}
     ${inTrip ? `<div class="pbk"><a class="btn soft wide" href="#phrases">Trip phrasebook</a></div>` : ''}
     <ul class="then">${p.map((x, i) => x === next ? '' : planRow(x, i)).join('')}</ul>
+    ${S.backupDue(st) ? `<div class="bkup"><p><b>Keep a backup</b>Your progress is only on this phone. Copy it, then paste it into Notes.</p><button class="btn soft" disabled>Copy</button></div>` : ''}
     <p class="gl">${goalLine()}</p>`;
+  const bk = main.querySelector('.bkup button'); // the code is made first: Safari only allows copying straight from the tap
+  if (bk) encode({ ...st, plan: undefined }).then(code => { bk.disabled = false; bk.onclick = async () => { try { await navigator.clipboard.writeText(code); backedUp(); bk.closest('.bkup').remove(); toast('Copied. Paste it into Notes.'); } catch { location.hash = 'daru'; toast('Use “Make backup code” here.'); } }; });
   main.querySelectorAll('.then button').forEach(b => b.onclick = () => open(p[+b.dataset.i]));
   main.querySelector('.start')?.addEventListener('click', () => open(next));
   main.querySelector('.more')?.addEventListener('click', keepGoing);
@@ -209,6 +217,7 @@ function daruTab() {
       <h3>Backup code</h3><p class="small">Your progress is saved on this phone. Copy this code somewhere safe; paste it on a new phone to bring everything back.</p>
       <div class="row"><button class="btn soft mk">Make backup code</button><button class="btn soft rs">Restore from code</button></div>
       <div class="bk"></div>
+      <p class="small keep"></p>
       <h3>Credits</h3><ul class="credits">
         <li>Voices: AivisSpeech — かりん, まお, ほのか, コハク, にせ, fumifumi (AivisHub, ACML 1.0)</li>
         <li>Speech check: Whisper base (OpenAI, MIT) via Transformers.js</li>
@@ -218,7 +227,8 @@ function daruTab() {
         <li>Grammar: Tae Kim’s Japanese Grammar Guide, Chinese translation jpgramma (CC BY-NC-SA)</li>
         <li>Fonts: IPAex Mincho (IPA Font License), Noto Serif SC and Source Serif 4 (SIL OFL)</li>
       </ul></section>`;
-  const $ = s => main.querySelector(s);
+  const $ = s => main.querySelector(s), keep = $('.keep');
+  kept().then(ok => { keep.textContent = (ok ? 'This phone has agreed to keep your progress.' : 'This phone may clear your progress if the app isn’t used for a while. Add it to your home screen and copy a backup.') + (st.backup ? ` Last backup: ${st.backup}.` : ' No backup copied yet.'); });
   main.querySelectorAll('.seg button').forEach(b => b.onclick = () => { if (st.path === b.dataset.p) return; setPath(b.dataset.p); daruTab(); toast('Path changed. Your progress on both is kept.'); });
   $('.fcopy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(Object.entries(st.flags).map(([a, b]) => `${a} | ${b}`).join('\n')); toast('Copied.'); } catch { toast('Copying is blocked here. Take a screenshot instead.'); } });
   $('.nm').onchange = e => { st = { ...st, name: e.target.value.trim() || 'Daru' }; save(); };
@@ -226,7 +236,7 @@ function daruTab() {
   main.querySelectorAll('.avatars button').forEach(b => b.onclick = () => { st = { ...st, avatar: +b.dataset.i }; save(); daruTab(); });
   $('.mu').onchange = e => { st = { ...st, music: e.target.checked }; save(); audio.unlock(); audio.music(st.music); };
   $('.ty').onchange = e => { st = { ...st, typing: e.target.checked }; prefs.typing = st.typing; save(); };
-  $('.mk').onclick = async () => { const code = await encode({ ...st, plan: undefined }); $('.bk').innerHTML = `<textarea readonly aria-label="Backup code">${esc(code)}</textarea><button class="btn wide cp">Copy</button>`; $('.cp').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Copied. Keep it somewhere safe.'); } catch { $('.bk textarea').select(); toast('Select the code and copy it.'); } }; };
+  $('.mk').onclick = async () => { const code = await encode({ ...st, plan: undefined }); $('.bk').innerHTML = `<textarea readonly aria-label="Backup code">${esc(code)}</textarea><button class="btn wide cp">Copy</button>`; $('.cp').onclick = async () => { try { await navigator.clipboard.writeText(code); backedUp(); toast('Copied. Keep it somewhere safe.'); } catch { $('.bk textarea').select(); toast('Select the code and copy it.'); } }; };
   $('.rs').onclick = () => { $('.bk').innerHTML = `<textarea aria-label="Paste backup code" placeholder="Paste your tc3: code here"></textarea><button class="btn wide go">Restore</button>`; $('.go').onclick = async () => {
     try { const obj = await decode($('.bk textarea').value); if (!confirm('Replace the progress on this phone with the backup?')) return; st = S.migrate(obj); await save(); toast('Restored.'); route(); }
     catch { toast('That code didn’t work. Check you copied all of it.'); } }; };

@@ -1,6 +1,6 @@
 // Review cards. Grading comes only from the speech or typing check.
 import { addDays } from './dates.js';
-export const STEPS = [1, 3, 7, 14, 30, 60], CAP = 15;
+export const STEPS = [1, 3, 7, 14, 30, 60], CAP = 25;
 export const newCard = (item, type, today) => ({ id: type + ':' + item.ja, ja: item.ja, kj: item.kj || '', en: item.en || '', zh: item.zh || '', type, box: 0, due: addDays(today, 1), days: [] });
 export function review(card, ok, today) {
   if (!ok) return { ...card, box: 0, due: addDays(today, 1) };

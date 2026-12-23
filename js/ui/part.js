@@ -15,7 +15,7 @@ import { realScene } from '../core/course.js';
 import { playScene } from './scene.js';
 import { partner, staffPose, mePose, me as mePic } from './cast.js';
 import { figure, setPose, standBelow, talking, nod } from './figure.js';
-import { comicFor } from '../core/manga.js';
+import { comicsFor } from '../core/manga.js';
 import { showComic, bgSrc } from './comic.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -29,10 +29,10 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   const t0 = Date.now(), results = new Map(); let quit = false, stopKana = () => {};
   const isTrip = ref?.kind === 'trip', placeName = ref?.ear ? 'Say it out loud' : '';
   document.body.classList.add('in-part'); newRun(); window.scrollTo(0, 0);
-  const role = partner(ref).role, comic = part.plain ? null : comicFor(part);
+  const role = partner(ref).role, comics = part.plain ? [] : comicsFor(part);
   for (const m of ['speak', 'stand', 'listen', 'glad', 'think']) new Image().src = mePic(m).src;
   for (const m of ['stand', 'speak', 'glad', 'hear', 'miss']) new Image().src = staffPose(role, m).src;
-  for (const b of new Set(comic?.p.map(p => p[0]))) new Image().src = bgSrc(b);
+  for (const b of new Set(comics.flatMap(c => c.p.map(p => p[0])))) new Image().src = bgSrc(b);
   const items = [...part.learn, ...(part.mix || [])];
   audio.warm([...items, ...part.build, ...part.listen.flatMap(h => [h, h.reply])].filter(x => x.type !== 'kana').flatMap(x => clips(x.ja, x.role || 'you').map(c => c.url)));
   root.innerHTML = `<div class="bar"><button class="sq x" aria-label="Leave this part">${svgc(I.x)}</button><div class="meter"><i></i><span>${esc(part.title)}</span></div></div><div class="body" style="flex:1;display:flex;flex-direction:column"></div>`;
@@ -183,7 +183,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
 
   // The reward: the chapter's comic when its phrases are done, then the real-speed scene if this part has one.
   async function reward() {
-    if (comic) { await showComic(body, comic, { dead: () => quit }); if (quit) return; }
+    for (const c of comics) { await showComic(body, c, { dead: () => quit }); if (quit) return; }
     if (part.scene) {
       const sc = realScene(part.scene);
       if (sc) {

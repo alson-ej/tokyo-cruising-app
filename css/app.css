@@ -433,3 +433,4 @@ main > .bar { position: sticky; top: 0; z-index: 7; background: var(--moss); }
 /* Quick right answers: a small tick, while the people stay where they are */
 .tick { position: absolute; z-index: 5; right: 14px; bottom: 14px; width: 44px; height: 44px; display: grid; place-items: center; border: var(--o2); border-radius: 50%; background: var(--lichen); color: var(--ink); font: 800 24px/1 var(--ui); animation: pop .16s var(--ease-out) both; pointer-events: none; }
 .stagep .theirs, .stagep .yours { position: relative; z-index: 2; display: flex; flex-direction: column; }
+.bkup { display: flex; align-items: center; gap: 12px; margin: 14px 16px 0; padding: 12px 14px; background: #fff; border: 3px solid #161a16; border-radius: 16px; } .bkup p { flex: 1; margin: 0; font-size: 14px; } .bkup b { display: block; }

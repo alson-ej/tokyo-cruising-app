@@ -10,7 +10,7 @@ import { TRIP } from '../data/trip.js';
 import { clips } from '../io/voice.js';
 import { romaji, sameSound, sameAnswer } from './kana.js';
 import { align } from './furi.js';
-import { item, plain } from './course.js';
+import { item, plain, kanaDone } from './course.js';
 import { TRIP_START, addDays } from './dates.js';
 
 const allRight = part => part.learn.map(item => ({ item, firstTry: true }));
@@ -61,8 +61,9 @@ test('zero path: kana and spoken words first, then lessons; never trip scenes', 
   let s = { ...S.fresh(), path: 'zero' }, d = '2026-12-28', p;
   [s, p] = study(s, d);
   assert.deepEqual(p.map(x => x.kind), ['kana', 'trip', 'kcheck', 'review']); assert.equal(p[1].ear, true); assert.equal(p[1].title, 'Say hello');
-  for (let i = 0; i < 9; i++) { d = addDays(d, 1); [s, p] = study(s, d); assert.ok(p.some(x => x.kind === 'kana')); assert.ok(!p.some(x => x.kind === 'scene' || x.kind === 'lesson')); }
-  d = addDays(d, 1); [s, p] = study(s, d);
+  for (let i = 0; i < 40 && kanaDone(s.prog.kana) < KANA.length; i++) { d = addDays(d, 1); [s, p] = study(s, d); assert.ok(p.some(x => x.kind === 'kana' || x.held)); assert.ok(!p.some(x => x.kind === 'scene' || x.kind === 'lesson')); }
+  assert.equal(kanaDone(s.prog.kana), KANA.length);
+  do { d = addDays(d, 1); [s, p] = study(s, d); } while (p.some(x => x.held));
   assert.ok(!p.some(x => x.kind === 'kana')); assert.ok(p.some(x => x.kind === 'lesson'), JSON.stringify(p));
 });
 

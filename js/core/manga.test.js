@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { comicFor, comicIds } from './manga.js';
+import { comicsFor, comicIds } from './manga.js';
 import { COMICS } from '../data/comics.js';
 import { lessonPart, tripPart, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks } from './course.js';
 import { comicClip, bgSrc, figSrc, comicHtml } from '../ui/comic.js';
@@ -12,10 +12,9 @@ const all = Object.entries(COMICS);
 test('every chapter has a comic, and playing its parts shows each comic exactly once', () => {
   for (const [units, chunks, make] of [[TRIP_UNITS, tripChunks, tripPart], [LESSON_UNITS, lessonChunks, lessonPart]]) for (const u of units) {
     assert.ok(comicIds(u).length, u);
-    for (const span of [1, 2]) {
-      const seen = []; for (let n = 0; n < chunks(u); n += span) { const c = comicFor(make(u, n, span)); if (c) seen.push(c.id); }
-      if (span === 1) assert.deepEqual(seen, comicIds(u)); else assert.equal(seen.at(-1), comicIds(u).at(-1), `${u} span 2`);
-    }
+    // Parts are three or six words, in any mix: the day's word cap decides.
+    const walk = n => n >= chunks(u) ? [[]] : [1, 2].filter(k => n + k <= chunks(u)).flatMap(k => walk(n + k).map(r => [[n, k], ...r]));
+    for (const split of walk(0)) assert.deepEqual(split.flatMap(([n, k]) => comicsFor(make(u, n, k)).map(c => c.id)), comicIds(u), `${u} ${JSON.stringify(split)}`);
   }
 });
 test('comics are real conversations: 7+ panels, 13+ lines, both sides speak', () => {

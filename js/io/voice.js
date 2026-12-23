@@ -12,11 +12,13 @@ function one(k, who) {
   return ME.has(k) ? { url: `assets/me/${hash(k)}.mp3` } : packed(VOXD, k);
 }
 // Daru's trip lines with no packed clip: the same sentences, read by Daru in the Small-talk scene (real speed).
-const DARU_REAL = { 'どちらから きましたか': 'assets/real/smalltalk-01.mp3', 'にほんごが じょうずですね': 'assets/real/smalltalk-02.mp3' };
+const DARU_REAL = { 'どちらから きましたか': 'assets/real/smalltalk-01.mp3', 'にほんごが じょうずですね': 'assets/real/smalltalk-03.mp3' };
 export function clips(text, who = 'you') {
   if (who === 'daru' && DARU_REAL[text]) return [{ url: DARU_REAL[text] }];
   const whole = one(key(text), who); if (whole) return [whole];
   const parts = String(text ?? '').split(/[。！？!?、]+/).map(key).filter(Boolean).map(k => one(k, who));
   return parts.length && parts.every(Boolean) ? parts : [];
 }
-export const realClip = (id, i) => ({ url: `assets/real/${id}-${String(i + 1).padStart(2, '0')}.mp3` });
+// A re-recorded scene line gets a new file name, because phones keep the old sound.
+const REDONE = { 'smalltalk-02': 'smalltalk-02b' };
+export const realClip = (id, i) => { const n = `${id}-${String(i + 1).padStart(2, '0')}`; return { url: `assets/real/${REDONE[n] || n}.mp3` }; };
