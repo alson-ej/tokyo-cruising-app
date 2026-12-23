@@ -9,6 +9,7 @@ import * as S from './core/state.js';
 import { encode, decode } from './core/backup.js';
 import { nextParts, nextEar, nextKana, earPart, lessonPart, kanaPart, kanaItem, kanaDone, lessonsDone, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks, totals, tripPart } from './core/course.js';
 import * as SC from './core/scenes.js';
+import { askPart, unlocked, ASK_N } from './core/ask.js';
 import { KANA, kanaSet } from './data/kana.js';
 import { lineMap } from './ui/linemap.js';
 import { connect } from './ui/flags.js';
@@ -54,6 +55,7 @@ function daruLine() {
   if (t >= TRIP_START && t <= TRIP_END) return `We're in Tokyo! Open the phrasebook before you walk into a shop.`;
   if (!nx) return `All done for today. Sleep on it — tomorrow I'll check what stuck.`;
   if (nx.kind === 'scene') return ['', 'Just listen today. Real shops, real speed.', 'They ask, you answer. The Chinese is your only hint.', 'No text today. Ears only. You can do it.'][nx.step];
+  if (nx.kind === 'ask') return `Five questions, no warning. Just like a real counter.`;
   if (y) return `${hi}${name ? ' ' + name : ''}! ${y} words from yesterday first. No peeking — say them from memory.`;
   if (toTrip > 0 && toTrip <= 60) return `Every phrase you can say out loud is one less panic at the counter. Let’s go!`;
   return `${hi}${name ? ' ' + name : ''}! Twenty minutes with me. Out loud, okay?`;
@@ -70,7 +72,7 @@ const isDone = x => S.dayLog(st).done.includes(S.partKey(x));
 const nextUp = () => plan().find(x => !isDone(x));
 function cardArt(x) {
   if (x.kind === 'kana' || x.kind === 'kcheck') return `<div class="tiles" lang="ja" aria-hidden="true">${kanaSet(KANA.find(k => k.id === x.unit)).slice(0, 5).map(c => `<i>${c}</i>`).join('')}</div>`;
-  const src = x.kind === 'scene' ? cardPic(x.scene) : x.kind === 'trip' ? partner(x, x.node).src : x.kind === 'lesson' ? DARU('a', ['cheer', 'go', 'happy', 'tease'][x.node % 4]) : DARU('b', x.kind === 'recall' ? 'tease' : 'listen');
+  const src = x.kind === 'ask' ? 'assets/cast/konbini-talk.webp' : x.kind === 'scene' ? cardPic(x.scene) : x.kind === 'trip' ? partner(x, x.node).src : x.kind === 'lesson' ? DARU('a', ['cheer', 'go', 'happy', 'tease'][x.node % 4]) : DARU('b', x.kind === 'recall' ? 'tease' : 'listen');
   return `<img class="nxi" alt="" src="${src}">`;
 }
 const planRow = (x, i) => { const d = isDone(x); return `<li class="${d ? 'done' : ''}"><button data-i="${i}" ${d ? 'disabled' : ''}><i aria-hidden="true">${d ? '✓' : ''}</i><span class="t"><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small></span><span class="m">${d ? 'Done' : x.min + ' min'}</span></button></li>`; };
@@ -135,9 +137,11 @@ function practice() {
   const known = KANA.filter(k => st.prog.kana[k.id]).flatMap(kanaSet);
   main.innerHTML = `<section class="head"><div class="kata" lang="ja" aria-hidden="true">れんしゅう</div><p>${zero() ? 'Drill your kana, or try a real scene.' : 'Real Japan, real speed. Make all seven scenes yours.'}</p><img alt="" src="${DARU(zero() ? 'a' : 'b', 'go')}"></section>
     ${zero() ? `<button class="wideb kd1"><span><b>Kana drill</b><small>${known.length ? known.length > 15 ? `15 at random from the ${known.length} you’ve met` : `All ${known.length} you’ve met, shuffled` : 'Opens after your first kana lesson'}</small></span><i lang="ja" aria-hidden="true">あ</i></button>`
-      : `<a class="wideb" href="#phrases"><span><b>Trip phrasebook</b><small>Big cards to play or show at a counter</small></span><i aria-hidden="true">${fill(I.chat)}</i></a>`}
+      : `<a class="wideb" href="#phrases"><span><b>Trip phrasebook</b><small>Big cards to play or show at a counter</small></span><i aria-hidden="true">${fill(I.chat)}</i></a>
+      <button class="wideb sq5"><span><b>Surprise questions</b><small>${unlocked(st.prog.trip).length >= ASK_N ? 'Five from real staff, no text' : 'Opens after “Prices and paying”'}</small></span><i lang="ja" aria-hidden="true">？</i></button>`}
     <h2 class="sec">Scenes <span>${SC.readyCount(st)} of 7 ready</span></h2>${zero() ? '<p class="secn">These are at full speed. Best once you can read kana.</p>' : ''}${sceneCards(st)}`;
   main.querySelectorAll('.scene').forEach(b => b.onclick = () => { location.hash = 'scenes/' + b.dataset.id; });
+  main.querySelector('.sq5')?.addEventListener('click', () => unlocked(st.prog.trip).length >= ASK_N ? open({ kind: 'ask', title: 'Surprise questions' }) : toast('Finish “Prices and paying” first.'));
   main.querySelector('.kd1')?.addEventListener('click', () => {
     if (!known.length) return toast('Start with Hiragana 1 on Today.');
     const pick = known.map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 15).map(x => x[1]);
@@ -146,9 +150,11 @@ function practice() {
 }
 async function open(ref, given = null) {
   if (ref.kind === 'scene') { audio.unlock(); location.hash = `scenes/${ref.scene}/${ref.step}`; return; }
+  if (!prefs.typing && !prefs.fallback && mic.usable()) asr.prepare().catch(() => {}); // ready before the first answer, not after it
   await audio.unlock(); audio.music(false);
   let part = given;
   if (part) { /* made by the caller */ }
+  else if (ref.kind === 'ask') part = askPart(st, now());
   else if (ref.kind === 'recall' || ref.kind === 'review') {
     const items = S.recallItems(st, ref.kind);
     if (!items.length) { st = markDone(ref); save(); return route(); }
@@ -218,6 +224,7 @@ function daruTab() {
       <div class="row"><button class="btn soft mk">Make backup code</button><button class="btn soft rs">Restore from code</button></div>
       <div class="bk"></div>
       <p class="small keep"></p>
+      ${asr.speed() ? `<p class="small">Speech check on this phone: ${esc(asr.speed())} per answer.</p>` : ''}
       <h3>Credits</h3><ul class="credits">
         <li>Voices: AivisSpeech — かりん, まお, ほのか, コハク, にせ, fumifumi (AivisHub, ACML 1.0)</li>
         <li>Speech check: Whisper base (OpenAI, MIT) via Transformers.js</li>

@@ -27,6 +27,7 @@ export function planDay(st, today) {
       if (!(wantTrip ? take(trips) || take(lessons) : take(lessons) || take(trips))) break;
     }
   }
+  if (st.asks && !held) add({ kind: 'ask', min: 3 }); // five surprise questions, on top of the day's words
   const last = (st.due || 0) + words;
   if (last) add({ kind: 'review', ...(held ? { held } : {}), min: Math.max(1, Math.round(last * 0.25)) });
   return out;

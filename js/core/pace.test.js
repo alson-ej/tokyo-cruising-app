@@ -1,4 +1,5 @@
 // Eight weeks of study, simulated: 85% right first time, one day in four missed. Old words must not pile up.
+import { askPart } from './ask.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from './state.js';
@@ -17,7 +18,7 @@ function study(path, seed, days = 57) {
     assert.equal(plan.some(x => NEW.includes(x.kind)) && over > HOLD, false, `${d}: new words with ${over} due`);
     for (const x of plan) {
       if (x.kind === 'scene') { s = record(s, x.scene, x.step, rnd() < .85, d); continue; }
-      const old = x.kind === 'recall' || x.kind === 'review', part = old ? { learn: S.recallItems(s, x.kind, d) } : S.makePart(x);
+      const old = x.kind === 'recall' || x.kind === 'review', part = old ? { learn: S.recallItems(s, x.kind, d) } : x.kind === 'ask' ? askPart(s, d) : S.makePart(x);
       const items = [...part.learn, ...(['trip', 'lesson'].includes(x.kind) ? S.mixItems(s, part, d) : [])];
       s = S.finish(s, x, part, items.map(item => ({ item, firstTry: rnd() < .85 })), 60, d);
     }

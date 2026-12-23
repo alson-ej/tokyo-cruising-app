@@ -1,4 +1,5 @@
 // The two paths, scene readiness, kana answers and furigana.
+import { askPart } from './ask.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from './state.js';
@@ -19,7 +20,7 @@ function study(st, d) { // do the whole planned day, everything right
   for (const x of p) {
     if (x.kind === 'scene') st = SC.record(st, x.scene, x.step, true, d);
     else if (x.kind === 'recall' || x.kind === 'review') st = S.finish(st, x, {}, S.recallItems(st, x.kind, d).map(item => ({ item, firstTry: true })), 60, d);
-    else { const part = S.makePart(x); st = S.finish(st, x, part, allRight(part), 60, d); }
+    else { const part = x.kind === 'ask' ? askPart(st, d) : S.makePart(x); st = S.finish(st, x, part, allRight(part), 60, d); }
   }
   return [st, p];
 }

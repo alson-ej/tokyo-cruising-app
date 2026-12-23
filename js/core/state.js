@@ -4,8 +4,10 @@ import { newCard, review, isKnown, dueCards } from './srs.js';
 import { planDay } from './plan.js';
 import { nextParts, tripPart, lessonPart, earPart, nextEar, kanaPart, kanaCheck, nextKana } from './course.js';
 import { nextScene } from './scenes.js';
+import { unlocked, saveAsks, ASK_N } from './ask.js';
+import { TRIP_END } from './dates.js';
 
-export const fresh = () => ({ v: 3, name: 'Daru', avatar: 0, music: true, typing: false, backup: '', path: '', prog: { trip: {}, lesson: {}, kana: {} }, sceneSteps: {}, flags: {}, cards: {}, log: {}, save: null });
+export const fresh = () => ({ v: 3, name: 'Daru', avatar: 0, music: true, typing: false, backup: '', path: '', prog: { trip: {}, lesson: {}, kana: {} }, sceneSteps: {}, asks: {}, flags: {}, cards: {}, log: {}, save: null });
 export function migrate(s) {
   const f = fresh(); if (!s || typeof s !== 'object') return f;
   // Older versions logged a part you left early as 'none'; that isn't a finished part.
@@ -14,7 +16,7 @@ export function migrate(s) {
   const studied = Object.keys(s.cards || {}).length || Object.keys(s.scenes || {}).length || Object.values(log).some(l => l?.done?.length);
   const sceneSteps = { ...(s.sceneSteps || {}) };
   for (const id of Object.keys(s.scenes || {})) sceneSteps[id] ??= { step: 1, days: [], last: '' };
-  return { ...f, ...s, path: s.path || (studied ? 'trip' : ''), prog: { trip: { ...(s.prog?.trip || {}) }, lesson: { ...(s.prog?.lesson || {}) }, kana: { ...(s.prog?.kana || {}) } }, sceneSteps, flags: { ...(s.flags || {}) }, cards: { ...(s.cards || {}) }, log };
+  return { ...f, ...s, path: s.path || (studied ? 'trip' : ''), prog: { trip: { ...(s.prog?.trip || {}) }, lesson: { ...(s.prog?.lesson || {}) }, kana: { ...(s.prog?.kana || {}) } }, sceneSteps, asks: { ...(s.asks || {}) }, flags: { ...(s.flags || {}) }, cards: { ...(s.cards || {}) }, log };
 }
 const today = () => day();
 export const dayLog = (s, d = today()) => s.log[d] || { newIds: [], done: [], sec: 0, plan: null };
@@ -36,9 +38,10 @@ export function todayPlan(s, d = today()) {
   const overdue = dueCards(s.cards, d, Infinity).length;
   const ref = p => ({ unit: p.unit, node: p.node, ...(p.span > 1 ? { span: p.span, half: ref((p.kind === 'trip' ? tripPart : lessonPart)(p.unit, p.node)) } : {}), newWords: p.newWords, patterns: p.patterns, title: p.title, sub: p.sub, ...(p.ear ? { ear: true } : {}) });
   const zero = s.path === 'zero', kana = zero ? nextKana(s.prog.kana) : null;
-  const plan = planDay({ path: s.path, kanaNext: kana && ref(kana), sceneNext: zero ? null : nextScene(s, d), yesterday: y.map(c => c.id), tripNext: (zero ? nextEar(s.prog.trip) : nextParts('trip', s.prog.trip, 6, 2)).map(ref), lessonNext: nextParts('lesson', s.prog.lesson, 6, 2).map(ref), due, overdue }, d)
+  const plan = planDay({ path: s.path, kanaNext: kana && ref(kana), sceneNext: zero ? null : nextScene(s, d), yesterday: y.map(c => c.id), tripNext: (zero ? nextEar(s.prog.trip) : nextParts('trip', s.prog.trip, 6, 2)).map(ref), lessonNext: nextParts('lesson', s.prog.lesson, 6, 2).map(ref), due, overdue, asks: !zero && d <= TRIP_END && unlocked(s.prog.trip).length >= ASK_N }, d)
     .map(x => x.kind === 'recall' ? { kind: 'recall', min: x.min, title: "Yesterday's words", sub: `${y.length} to say from memory` }
       : x.kind === 'review' ? x.held ? { kind: 'review', held: true, min: x.min, title: 'Catch-up round', sub: 'Old words first, new ones after' } : { kind: 'review', min: x.min, title: 'Mixed round', sub: 'Everything once more, from memory' }
+      : x.kind === 'ask' ? { ...x, title: 'Surprise questions', sub: 'Staff ask, you answer. No text.' }
       : x.kind === 'kcheck' ? { ...x, title: 'Quick check', sub: 'Today’s sounds again' } : x);
   return plan;
 }
@@ -71,7 +74,7 @@ export function finish(s, ref, part, results, sec, d = today()) {
   const prog = { trip: { ...s.prog.trip }, lesson: { ...s.prog.lesson }, kana: { ...(s.prog.kana || {}) } };
   if (ref.kind === 'trip' || ref.kind === 'lesson' || ref.kind === 'kana') { const b = prog[ref.kind]; if ((b[ref.unit] || 0) === ref.node) b[ref.unit] = ref.node + (ref.span || 1); }
   const done = ref.kind === 'none' ? log.done : [...new Set([...log.done, partKey(ref)])]; // 'none': left early
-  return { ...s, cards, prog, save: null, log: { ...s.log, [d]: { ...log, newIds, done, sec: log.sec + sec } } };
+  return { ...s, cards, prog, asks: saveAsks(s.asks, results, d), save: null, log: { ...s.log, [d]: { ...log, newIds, done, sec: log.sec + sec } } };
 }
 // Time to copy a backup: a week of study since the last one, or since the first day.
 export const BACKUP_DAYS = 7;

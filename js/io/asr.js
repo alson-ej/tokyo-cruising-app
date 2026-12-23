@@ -2,7 +2,7 @@
 // The graphics chip is tried first and must get a known recording right; if it can't, or the app dies trying, the processor is used.
 let w = null, n = 0, ok = false, mode = 'cpu', getting = null; const wait = new Map(), watch = new Set();
 const mem = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
-const PICK = 'tc-asr', GOT = 'tc-asr-got', TEST = { url: 'assets/real/konbini-05.mp3', has: /お(願|ねが)い/ }, SLOW = 3500;
+const PICK = 'tc-asr2', GOT = 'tc-asr-got', TEST = { url: 'assets/real/konbini-05.mp3', has: /お(願|ねが)い/ }, SLOW = 3500;
 const worker = () => {
   if (w) return w;
   w = new Worker(new URL('./asr-worker.js', import.meta.url), { type: 'module' });
@@ -16,6 +16,9 @@ const tell = p => watch.forEach(f => f(p));
 export const isReady = () => ok;
 export const downloaded = () => mem.get(GOT) === '1';
 export const how = () => mode;
+// How long the last checks took, so a slow phone can be reported with a number.
+const TOOK = 'tc-asr-ms', times = [];
+export const speed = () => mem.get(TOOK) || '';
 
 async function sample() {
   const b = await (await fetch(TEST.url)).arrayBuffer(), c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 16000, 16000);
@@ -47,8 +50,9 @@ export function prepare(progress) {
 // Whisper invents video-caption lines on near-silence; treat those as nothing heard.
 const GHOST = /視聴|動画|チャンネル|ありがとうございました。?$|字幕|おやすみなさい。$/;
 export async function transcribe(pcm) {
-  let r;
+  let r; await prepare().catch(() => {}); const t0 = performance.now();
   try { await prepare(); r = await ask(pcm); }
   catch { if (mode === 'gpu') mem.set(PICK, 'try1'); reset(); await prepare(); r = await ask(pcm); } // the phone can drop the graphics chip in the background: test it again, or use the processor
+  times.push(performance.now() - t0); const mid = [...times.slice(-9)].sort((a, b) => a - b); mem.set(TOOK, `${(mid[mid.length >> 1] / 1000).toFixed(1)} s, ${mode === 'gpu' ? 'graphics chip' : 'processor'}`);
   const t = (r.text || '').trim(); return GHOST.test(t) && t.length > 8 ? '' : t;
 }

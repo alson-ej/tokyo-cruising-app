@@ -11,6 +11,9 @@ function one(k, who) {
   if (who && who !== 'you' && STAFF.has(k)) return { url: `assets/staff/${hash(k)}.mp3` };
   return ME.has(k) ? { url: `assets/me/${hash(k)}.mp3` } : packed(VOXD, k);
 }
+// Surprise questions, and his answers to them that aren't said anywhere else. show: the text with {漢字|かな}.
+export const askClip = q => ({ url: q.real ? `assets/real/${q.real}.mp3` : `assets/ask/${hash(q.who + q.q)}.mp3` });
+export const sayClips = a => { const c = clips(a.ja); return c.length ? c : [{ url: `assets/ask/${hash('y' + a.show)}.mp3` }]; };
 // Daru's trip lines with no packed clip: the same sentences, read by Daru in the Small-talk scene (real speed).
 const DARU_REAL = { 'どちらから きましたか': 'assets/real/smalltalk-01.mp3', 'にほんごが じょうずですね': 'assets/real/smalltalk-03.mp3' };
 export function clips(text, who = 'you') {

@@ -10,13 +10,13 @@ import { romaji, sameSound } from '../core/kana.js';
 import { oops, right, newRun, DARU } from './fx.js';
 import { I, esc } from './icons.js';
 import { key } from '../core/kana.js';
-import { clips } from '../io/voice.js';
+import { clips, askClip, sayClips } from '../io/voice.js';
 import { realScene } from '../core/course.js';
 import { playScene } from './scene.js';
 import { partner, staffPose, mePose, me as mePic } from './cast.js';
 import { figure, setPose, standBelow, talking, nod } from './figure.js';
 import { comicsFor } from '../core/manga.js';
-import { showComic, bgSrc } from './comic.js';
+import { showComic, bgSrc, ruby as marked } from './comic.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const svgc = (s, w = 20) => s.replace('<svg', `<svg width="${w}" height="${w}" fill="currentColor"`);
@@ -27,17 +27,18 @@ const NEXT = 300; // pause between a right answer and the next word
 
 export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   const t0 = Date.now(), results = new Map(); let quit = false, stopKana = () => {};
-  const isTrip = ref?.kind === 'trip', placeName = ref?.ear ? 'Say it out loud' : '';
+  const isTrip = ref?.kind === 'trip' || !!part.ask; let placeName = ref?.ear ? 'Say it out loud' : '';
   document.body.classList.add('in-part'); newRun(); window.scrollTo(0, 0);
-  const role = partner(ref).role, comics = part.plain ? [] : comicsFor(part);
+  let role = part.ask?.[0]?.role || partner(ref).role; const comics = part.plain ? [] : comicsFor(part);
   for (const m of ['speak', 'stand', 'listen', 'glad', 'think']) new Image().src = mePic(m).src;
-  for (const m of ['stand', 'speak', 'glad', 'hear', 'miss']) new Image().src = staffPose(role, m).src;
+  for (const r of new Set([role, ...(part.ask || []).map(q => q.role)])) for (const m of ['stand', 'speak', 'glad', 'hear', 'miss']) new Image().src = staffPose(r, m).src;
   for (const b of new Set(comics.flatMap(c => c.p.map(p => p[0])))) new Image().src = bgSrc(b);
   const items = [...part.learn, ...(part.mix || [])];
   audio.warm([...items, ...part.build, ...part.listen.flatMap(h => [h, h.reply])].filter(x => x.type !== 'kana').flatMap(x => clips(x.ja, x.role || 'you').map(c => c.url)));
+  if (part.ask) audio.warm(part.ask.flatMap(q => [askClip(q), ...sayClips(q.answers[0])]).map(c => c.url));
   root.innerHTML = `<div class="bar"><button class="sq x" aria-label="Leave this part">${svgc(I.x)}</button><div class="meter"><i></i><span>${esc(part.title)}</span></div></div><div class="body" style="flex:1;display:flex;flex-direction:column"></div>`;
   const body = root.querySelector('.body'), meter = root.querySelector('.meter i');
-  const total = (part.tip ? 1 : 0) + items.reduce((a, x) => a + (x.type === 'kana' ? (x.isNew ? 3 : 1) : x.isNew ? 2 : 1), 0) + part.build.length + part.listen.length + 1 || 1; let doneSteps = 0;
+  const total = (part.tip ? 1 : 0) + items.reduce((a, x) => a + (x.type === 'kana' ? (x.isNew ? 3 : 1) : x.isNew ? 2 : 1), 0) + part.build.length + part.listen.length + (part.ask?.length || 0) + 1 || 1; let doneSteps = 0;
   const step = () => { doneSteps++; meter.style.transform = `scaleX(${Math.min(1, doneSteps / total)})`; };
   const mark = (item, ok) => { const k = item.id || key(item.ja); if (!results.has(k)) results.set(k, { item, firstTry: ok }); else if (!ok) results.get(k).firstTry = false; };
   // One manga panel: the other person, you, and Daru chiming in. Returns the answer box.
@@ -81,6 +82,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
         if (items.length && !quit) await learn(items);
         for (const s of part.build) { if (quit) break; await build(s); }
         for (const h of part.listen) { if (quit) break; await listenStep(h); }
+        for (const q of part.ask || []) { if (quit) break; await askStep(q); }
         if (!quit && !part.plain) await reward();
         if (!quit) { await done(); finish(true); }
       } catch (e) { console.error(e); if (!quit) finish(false); }
@@ -181,6 +183,33 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
     }
   }
 
+  // A staff question out of nowhere: sound only. A miss shows the words and asks again; a second miss shows an answer and moves on.
+  async function askStep(q) {
+    if (role !== q.role || placeName !== q.place) body.innerHTML = ''; // someone else, somewhere else
+    role = q.role; placeName = q.place; let tries = 0, clean = true, r;
+    const daru = t => role === 'daru' ? '' : t;
+    const words = `<div class="say s" lang="ja">${marked(q.q)}</div><div class="mean"><span lang="zh-Hans">${esc(q.zh)}</span></div>`;
+    const ask = () => { pose('listen', 'speak'); return talking(them(), audio.sequence([askClip(q)])); };
+    while (!quit) {
+      const box = panel({ me: 'listen', her: 'speak', daru: daru(tries ? 'Now with the words.' : 'Just listen. What do they want?'), bubbles: `<div class="bub"><small>${tries ? 'They asked' : 'Listen…'}</small>${tries ? words : '<div class="say s" lang="ja">…？</div>'}<button class="link again">${svgc(I.play, 16)} Hear it again</button></div><div class="bub ask me"><small>Answer out loud</small></div>` });
+      body.querySelector('.again').onclick = ask;
+      await ask(); if (quit) return; pose('stand', 'hear');
+      r = await answer(box, q.reply); if (quit) return;
+      if (r.v === 'good') { right(outfit); wellSaid((r.to || q.reply).ja); break; }
+      clean = false; oops(outfit); missed(); if (++tries > 1) break;
+      box.innerHTML = `<div class="result miss fade"><b>${r.v === 'dunno' ? 'Okay, here are the words.' : 'That doesn’t answer it.'}</b>${r.heard ? `<div class="small">Heard: <span class="heard" lang="ja">${esc(r.heard)}</span></div>` : ''}</div>`; await wait(900); if (quit) return;
+    }
+    if (quit) return;
+    mark({ id: q.id, ask: q.ask }, clean); step();
+    const ok = r.v === 'good', a = (ok && q.answers.find(x => x.show === r.to?.show)) || q.answers[0], more = q.answers.filter(x => x !== a).slice(0, 3); // your own answer, if it was a full one
+    const box = panel({ me: ok ? 'glad' : 'listen', her: ok ? 'glad' : 'hear', daru: daru(ok ? 'They got it!' : 'Say this next time.'), bubbles: `<div class="bub"><small>They asked</small>${words}</div><div class="bub me"><small>${ok ? 'A good answer' : 'You can say'}</small><div class="say s" lang="ja">${marked(a.show)}</div></div>` });
+    box.innerHTML = `${more.length ? `<div class="also"><small>These work too</small>${more.map(x => `<span lang="ja">${marked(x.show)}</span>`).join('')}</div>` : ''}<p class="cn">Chinese not checked yet.</p><button class="btn wide go">Next</button>`;
+    window.scrollTo(0, document.documentElement.scrollHeight); // on a short phone the answer would sit under the sheet
+    const next = new Promise(res => { box.querySelector('.go').onclick = res; });
+    if (!ok) audio.sequence(sayClips(a));
+    await next; audio.stop();
+  }
+
   // The reward: the chapter's comic when its phrases are done, then the real-speed scene if this part has one.
   async function reward() {
     for (const c of comics) { await showComic(body, c, { dead: () => quit }); if (quit) return; }
@@ -200,7 +229,7 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
     audio.sfx('done', .5); meter.style.transform = 'scaleX(1)';
     root.querySelector('.bar').remove();
     body.innerHTML = `<section class="fin"><h1 lang="ja">やった！</h1><div class="hero-img"><img alt="" src="${DARU(outfit, 'cheer')}"></div>
-      <div class="res"><div class="nums"><div><b>${good}</b>first try</div><div><b>${all.length - good}</b>back tomorrow</div><div><b>${Math.max(1, Math.round((Date.now() - t0) / 60000))}</b>min</div></div>
+      <div class="res"><div class="nums"><div><b>${good}</b>first try</div><div><b>${all.length - good}</b>${part.ask ? 'to ask again' : 'back tomorrow'}</div><div><b>${Math.max(1, Math.round((Date.now() - t0) / 60000))}</b>min</div></div>
       <button class="btn wide go">Back to Today</button></div></section>`;
     await new Promise(r => body.querySelector('.go').onclick = r);
   }

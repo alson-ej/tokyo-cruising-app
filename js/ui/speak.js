@@ -3,7 +3,7 @@ import * as mic from '../io/mic.js';
 import * as asr from '../io/asr.js';
 import * as audio from '../io/audio.js';
 import { clips } from '../io/voice.js';
-import { score, verdict, diff } from '../core/check.js';
+import { best, diff } from '../core/check.js';
 import { sameAnswer } from '../core/kana.js';
 import { I, esc } from './icons.js';
 
@@ -17,6 +17,7 @@ const WHY = {
 };
 const status = (box, t) => { const s = box.querySelector('.status'); if (s) s.textContent = t; };
 
+const sames = (t, target) => [target, ...(target.also || [])].some(x => sameAnswer(t, x.ja));
 // Play a line in the right voice. slow = 0.8x for showing what was wrong.
 export async function sayLine(ja, who = 'you', slow = false) {
   const cs = clips(ja, who); if (!cs.length) return false;
@@ -48,18 +49,18 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
     box.querySelector('.dk')?.addEventListener('click', () => end({ v: 'dunno', heard: '' }));
     box.querySelector('.ty')?.addEventListener('click', () => { prefs.typing = true; ctrl?.abort(); closed = true; answer(box, target, { dunno, auto, signal }).then(resolve); });
     box.querySelector('.um')?.addEventListener('click', () => { prefs.typing = false; prefs.fallback = ''; closed = true; audio.unlock(); answer(box, target, { dunno, auto: true, signal }).then(resolve); });
-    const judge = (s, heard) => {
-      const v = verdict(s, typed ? '' : target.ja); tries++;
-      if (v === 'near' && tries < 2) { show('near', heard, 'Close. Once more.'); audio.sfx('tap', .4); return again(); }
-      end({ v: v === 'near' ? (s >= .5 ? 'good' : 'miss') : v, heard, s }); // close twice is fine; a different word isn't
+    const judge = heard => {
+      const { s, v, to } = best(heard, target, !typed); tries++;
+      if (v === 'near' && tries < 2) { show('near', heard, 'Close. Once more.', to); audio.sfx('tap', .4); return again(); }
+      end({ v: v === 'near' ? (s >= .5 ? 'good' : 'miss') : v, heard, s, to }); // close twice is fine; a different word isn't
     };
-    const show = (cls, heard, msg) => {
-      out.innerHTML = `<div class="result ${cls} fade"><b>${esc(msg)}</b><div class="small">Heard: <span class="heard" lang="ja">${esc(heard || '(nothing)')}</span></div><div class="diff" lang="ja">${diff(heard, target.kj || target.ja).map(x => x.ok ? esc(x.c) : `<span class="x">${esc(x.c)}</span>`).join('')}</div></div>`;
+    const show = (cls, heard, msg, to) => {
+      out.innerHTML = `<div class="result ${cls} fade"><b>${esc(msg)}</b><div class="small">Heard: <span class="heard" lang="ja">${esc(heard || '(nothing)')}</span></div><div class="diff" lang="ja">${diff(heard, to.kj || to.ja).map(x => x.ok ? esc(x.c) : `<span class="x">${esc(x.c)}</span>`).join('')}</div></div>`;
     };
     const again = () => typed ? box.querySelector('input')?.focus() : listen();
     if (typed) {
       const f = box.querySelector('form'), inp = f.querySelector('input');
-      f.addEventListener('submit', e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; const ok = sameAnswer(t, target.ja) || score(t, target) >= .95; inp.value = ''; ok ? end({ v: 'good', heard: t, s: 1 }) : judge(score(t, target), t); });
+      f.addEventListener('submit', e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; const ok = sames(t, target) || best(t, target).s >= .95; inp.value = ''; ok ? end({ v: 'good', heard: t, s: 1 }) : judge(t); });
       setTimeout(() => inp.focus(), 50); return;
     }
     const btn = box.querySelector('.mic'), stage = box.closest('.drill')?.querySelector('.panel'); // he moves with your voice
@@ -71,7 +72,7 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
       let early = null; // the check starts at the first short pause; if it already matches, there's no need to wait for more silence
       const onPause = (pcm, stop) => { if (busy) return; busy = true;
         const mine = early = asr.transcribe(pcm).catch(() => null).finally(() => { busy = false; });
-        mine.then(h => { if (early === mine && h && score(h, target) >= .95) stop(); }); };
+        mine.then(h => { if (early === mine && h && best(h, target).v === 'good') stop(); }); };
       const r = await mic.listen({ signal: ctrl.signal, onPause, onResume: () => { early = null; }, onStart: () => status(box, 'Listening…'), onLevel: lv => { btn.style.setProperty('--lv', lv); stage?.style.setProperty('--lv', lv); } });
       stage?.style.setProperty('--lv', 0);
       btn.classList.remove('on'); audio.duck(false);
@@ -79,7 +80,7 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
       if (r.error) { prefs.fallback = WHY[r.error] || WHY.failed; closed = true; return answer(box, target, { dunno, auto, signal }).then(resolve); }
       if (!r.pcm) { status(box, 'I didn’t hear anything. Tap the mic and say it.'); return; }
       btn.classList.add('wait'); status(box, 'Checking…');
-      try { const heard = (early && await early) || await asr.transcribe(r.pcm); if (closed) return; btn.classList.remove('wait'); if (!heard) { if (++empty < 2) { listen(); return; } status(box, 'I didn’t catch that. Tap the mic and try again.'); return; } status(box, ''); judge(score(heard, target), heard); }
+      try { const heard = (early && await early) || await asr.transcribe(r.pcm); if (closed) return; btn.classList.remove('wait'); if (!heard) { if (++empty < 2) { listen(); return; } status(box, 'I didn’t catch that. Tap the mic and try again.'); return; } status(box, ''); judge(heard); }
       catch (e) { console.error(e); btn.classList.remove('wait'); prefs.fallback = 'The speech check stopped working, so answers are typed for now.'; closed = true; answer(box, target, { dunno, auto, signal }).then(resolve); }
     }
     btn.addEventListener('click', () => { audio.unlock(); btn.classList.contains('on') ? ctrl?.abort() : listen(); });

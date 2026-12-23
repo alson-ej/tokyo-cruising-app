@@ -434,3 +434,8 @@ main > .bar { position: sticky; top: 0; z-index: 7; background: var(--moss); }
 .tick { position: absolute; z-index: 5; right: 14px; bottom: 14px; width: 44px; height: 44px; display: grid; place-items: center; border: var(--o2); border-radius: 50%; background: var(--lichen); color: var(--ink); font: 800 24px/1 var(--ui); animation: pop .16s var(--ease-out) both; pointer-events: none; }
 .stagep .theirs, .stagep .yours { position: relative; z-index: 2; display: flex; flex-direction: column; }
 .bkup { display: flex; align-items: center; gap: 12px; margin: 14px 16px 0; padding: 12px 14px; background: #fff; border: 3px solid #161a16; border-radius: 16px; } .bkup p { flex: 1; margin: 0; font-size: 14px; } .bkup b { display: block; }
+
+/* Surprise questions: the other answers that work */
+.also { display: flex; flex-wrap: wrap; gap: 5px 8px; justify-content: center; align-items: center; } .also small { width: 100%; text-align: center; font-size: 14px; }
+.also > span { padding: 3px 11px; border: 2px solid var(--ink); border-radius: 13px; background: var(--paper); font: 400 16px/1.7 var(--ja); }
+.drill .say .w, .also .w { white-space: nowrap; } .ans .cn { margin: 4px 0; font-size: 13px; text-align: center; }
