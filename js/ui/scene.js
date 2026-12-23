@@ -7,11 +7,14 @@ import { answer } from './speak.js';
 import { right, newRun, oops } from './fx.js';
 import { I, esc } from './icons.js';
 import { zhOf, isDraft, furi } from './ja.js';
+import { figure, setPose, standBelow, talking, nod } from './figure.js';
+import { staffPose, mePose, me as mePic } from './cast.js';
 import { lineNote, wire, flagged, toggle } from './flags.js';
 
 const ART = { konbini: 'konbini', station: 'station', directions: 'station', cafe: 'cafe', restaurant: 'cafe', hotel: 'hotel', smalltalk: null };
-const pose = (sc, w, p) => w === 'd' || !ART[sc.id] ? `assets/daru/b/${{ talk: 'happy', calm: 'listen', happy: 'cheer' }[p]}.webp` : w === 'a' ? 'assets/cast/station-guide.webp' : `assets/cast/${ART[sc.id]}-${p}.webp`;
-export const face = (sc, w) => w === 'y' ? 'assets/cast/me-calm.webp' : w === 'd' || !ART[sc.id] ? 'assets/daru/b/happy.webp' : pose(sc, w, 'calm');
+const pose = (sc, w, p) => w === 'd' || !ART[sc.id] ? `assets/daru/a/${{ talk: 'tease', calm: 'idle', happy: 'happy' }[p]}.webp` : w === 'a' ? 'assets/cast/station-guide.webp' : staffPose(ART[sc.id], { talk: 'speak', calm: 'stand', happy: 'glad' }[p]).src;
+const look = (sc, w, p) => ({ src: pose(sc, w, p), flip: ART[sc.id] === 'hotel' && w !== 'd' && p === 'talk' });
+export const face = (sc, w) => w === 'y' ? 'assets/cast/me-stand.webp' : w === 'd' || !ART[sc.id] ? 'assets/daru/b/happy.webp' : pose(sc, w, 'calm');
 const who = (sc, w) => w === 'y' ? 'You' : w === 'a' ? 'Announcement' : w === 'd' ? 'Daru' : { konbini: 'Clerk', station: 'Station staff', directions: 'Station staff', cafe: 'Barista', restaurant: 'Staff', hotel: 'Front desk' }[sc.id] || 'Staff';
 const ACT = { konbini: 'konbini-scan', station: 'station-whistle', directions: 'station-guide', cafe: 'cafe-latte', restaurant: 'cafe-serve', hotel: 'hotel-key' };
 export const pic = id => ACT[id] ? `assets/cast/${ACT[id]}.webp` : 'assets/daru/b/happy.webp';
@@ -85,18 +88,18 @@ export function sceneView(root, id, wanted, { getState, onBack, onResult }) {
   async function speak(box, sig, step, sec) {
     const blind = step === 3; let good = 0, n = 0, last = null; newRun(); for (const l of sc.lines) if (l[0] !== 'y') for (const p of ['talk', 'calm']) new Image().src = pose(sc, l[0], p);
     audio.warm(sc.lines.map((_, i) => realClip(id, i).url));
-    box.innerHTML = '<section class="drill"><div class="panel stagep"><div class="theirs"></div><div class="yours"></div><img class="staff" alt=""></div><div class="foot"></div></section>';
-    const img = box.querySelector('.staff'), them0 = box.querySelector('.theirs'), yours = box.querySelector('.yours'), foot = box.querySelector('.foot');
+    box.innerHTML = `<section class="drill"><div class="panel stagep"><div class="theirs talkcol"></div><div class="yours"></div>${figure('meimg', mePic('stand'))}${figure('staff', look(sc, (sc.lines.find(l => l[0] !== 'y') || ['d'])[0], 'calm'))}</div><div class="foot"></div></section>`;
+    standBelow(box.querySelector('.panel')); const img = box.querySelector('.staff'), him = box.querySelector('.meimg'), them0 = box.querySelector('.theirs'), yours = box.querySelector('.yours'), foot = box.querySelector('.foot');
     for (let i = 0; i < sc.lines.length; i++) {
       const [w, ja] = sc.lines[i], theirs = w !== 'y'; if (theirs) last = sc.lines[i];
       const L = last || sc.lines.find(l => l[0] !== 'y');
       const them = last ? `<div class="bub them"><small>${who(sc, last[0])}</small><div class="say s" lang="ja">${blind ? '<span class="hid">♪ ♪ ♪</span>' : esc(last[1])}</div></div>` : '';
-      const src = pose(sc, L[0], theirs ? 'talk' : 'calm'); if (img.getAttribute('src') !== src) img.src = src; // the person stays, only the words change
+      setPose(img, look(sc, L[0], theirs ? 'talk' : 'calm')); setPose(him, mePic(theirs ? 'listen' : 'stand')); // the person stays, only the words change
       if (theirs || !them0.innerHTML) them0.innerHTML = them;
       yours.innerHTML = `${theirs ? '' : `<div class="bub me ask"><small>Your line, in Japanese</small><div class="mean big" lang="zh-Hans">${blind ? '<button class="link hint">Show a hint</button>' : esc(zhOf(ja))}</div></div>`}`;
       foot.innerHTML = `<div class="ans"><p class="status">${theirs ? 'Listen…' : ''}</p></div>${!theirs && !blind ? lineNote(ja) : ''}`;
       wire(box);
-      if (theirs) { const ok = await audio.play(realClip(id, i).url); if (sig.aborted) return; await wait(ok ? 120 : 900); if (sig.aborted) return; continue; }
+      if (theirs) { const ok = await talking(img, audio.play(realClip(id, i).url)); if (sig.aborted) return; await wait(ok ? 120 : 900); if (sig.aborted) return; continue; }
       n++; let hinted = false;
       const h = box.querySelector('.hint'); if (h) h.onclick = () => { hinted = true; h.replaceWith(zhOf(ja)); };
       const t = SC.target(ja), ans = box.querySelector('.ans'), r = await answer(ans, t, { signal: sig });
@@ -104,7 +107,7 @@ export function sceneView(root, id, wanted, { getState, onBack, onResult }) {
       const ok = r.v === 'good' && !hinted; if (ok) good++;
       const me = box.querySelector('.bub.me'); me.classList.remove('ask'); me.innerHTML = `<small>${ok ? 'You' : 'The line'}</small><div class="say s" lang="ja">${furi(t.ja, ja)}</div>`;
       box.querySelector('.dn')?.remove();
-      r.v === 'good' ? right('b') : oops('b');
+      if (r.v === 'good') { right('b'); setPose(img, look(sc, L[0], 'happy')); setPose(him, mePic(mePose(t.ja))); nod(img); } else oops('b');
       ans.innerHTML = `<div class="result ${r.v === 'good' ? 'good' : 'miss'}"><b>${ok ? 'Right.' : r.v === 'good' ? 'Right, with a hint.' : r.v === 'dunno' ? 'Here it is.' : 'Not quite.'}</b>${r.v === 'miss' && r.heard ? `<div class="small">Heard: <span class="heard" lang="ja">${esc(r.heard)}</span></div>` : ''}</div>`;
       if (r.v !== 'good') { await audio.play(realClip(id, i).url, { rate: .8 }); if (sig.aborted) return; }
       await wait(r.v === 'good' ? 450 : 900); if (sig.aborted) return;

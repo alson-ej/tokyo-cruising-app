@@ -62,7 +62,7 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
       f.addEventListener('submit', e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; const ok = sameAnswer(t, target.ja) || score(t, target) >= .95; inp.value = ''; ok ? end({ v: 'good', heard: t, s: 1 }) : judge(score(t, target), t); });
       setTimeout(() => inp.focus(), 50); return;
     }
-    const btn = box.querySelector('.mic');
+    const btn = box.querySelector('.mic'), stage = box.closest('.drill')?.querySelector('.panel'); // he moves with your voice
     async function listen() {
       if (closed) return;
       ctrl?.abort(); ctrl = new AbortController();
@@ -72,7 +72,8 @@ export function answer(box, target, { dunno = true, auto = true, signal = null }
       const onPause = (pcm, stop) => { if (busy) return; busy = true;
         const mine = early = asr.transcribe(pcm).catch(() => null).finally(() => { busy = false; });
         mine.then(h => { if (early === mine && h && score(h, target) >= .95) stop(); }); };
-      const r = await mic.listen({ signal: ctrl.signal, onPause, onResume: () => { early = null; }, onStart: () => status(box, 'Listening…'), onLevel: lv => btn.style.setProperty('--lv', lv) });
+      const r = await mic.listen({ signal: ctrl.signal, onPause, onResume: () => { early = null; }, onStart: () => status(box, 'Listening…'), onLevel: lv => { btn.style.setProperty('--lv', lv); stage?.style.setProperty('--lv', lv); } });
+      stage?.style.setProperty('--lv', 0);
       btn.classList.remove('on'); audio.duck(false);
       if (closed) return;
       if (r.error) { prefs.fallback = WHY[r.error] || WHY.failed; closed = true; return answer(box, target, { dunno, auto, signal }).then(resolve); }

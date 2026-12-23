@@ -1,28 +1,41 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fourPanels } from './manga.js';
-import { lessonPart, tripPart } from './course.js';
-import { clips } from '../io/voice.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { comicFor, comicIds } from './manga.js';
+import { COMICS } from '../data/comics.js';
+import { lessonPart, tripPart, TRIP_UNITS, LESSON_UNITS, tripChunks, lessonChunks } from './course.js';
+import { comicClip, bgSrc, figSrc, comicHtml } from '../ui/comic.js';
+import { mePose } from '../ui/cast.js';
+const web = new URL('../../', import.meta.url), has = p => existsSync(new URL(p, web));
+const all = Object.entries(COMICS);
 
-test('lesson manga is four panels: place, you, her, daru', () => {
-  const p = fourPanels({ manga: [{ who: 'her', ja: 'はじめまして。' }, { who: 'you', ja: 'はじめまして。' }, { who: 'her', ja: 'よろしく。' }] }, { place: 'Cafe' });
-  assert.equal(p.length, 4);
-  assert.deepEqual(p.map(x => x.who), ['her', 'you', 'her', 'daru']);
-  assert.deepEqual(p[1].lines, ['はじめまして。']);
-  assert.equal(p[0].cap, 'Cafe');
+test('every chapter has a comic, and playing its parts shows each comic exactly once', () => {
+  for (const [units, chunks, make] of [[TRIP_UNITS, tripChunks, tripPart], [LESSON_UNITS, lessonChunks, lessonPart]]) for (const u of units) {
+    assert.ok(comicIds(u).length, u);
+    for (const span of [1, 2]) {
+      const seen = []; for (let n = 0; n < chunks(u); n += span) { const c = comicFor(make(u, n, span)); if (c) seen.push(c.id); }
+      if (span === 1) assert.deepEqual(seen, comicIds(u)); else assert.equal(seen.at(-1), comicIds(u).at(-1), `${u} span 2`);
+    }
+  }
 });
-test('trip part without dialogue still has you speaking', () => {
-  const p = fourPanels({ learn: [{ ja: 'すみません' }], listen: [] });
-  assert.equal(p.length, 4); assert.deepEqual(p[1].lines, ['すみません']); assert.deepEqual(p[2].lines, []);
+test('comics are real conversations: 7+ panels, 13+ lines, both sides speak', () => {
+  for (const [id, c] of all) {
+    const lines = c.p.flatMap(p => p[3]); assert.ok(c.p.length >= 7 && lines.length >= 13, id);
+    assert.ok(lines.filter(l => l[0] === 'y').length >= 5 && lines.filter(l => l[0] !== 'y').length >= 5, id);
+    for (const [w, ja, zh] of lines) { assert.ok('ydkscha'.includes(w) && ja && zh, `${id} ${ja}`); assert.equal(/[一-龯々]/.test(ja.replace(/\{[^}]+\}/g, '')), false, `${id}: no reading for ${ja}`); }
+  }
 });
-test('daru line depends on score', () => {
-  assert.deepEqual(fourPanels({ learn: [] }, { score: 1 })[3].lines, ['すごいね']);
-  assert.deepEqual(fourPanels({ learn: [] }, { score: .3 })[3].lines, ['がんばって']);
+test('whoever speaks is in the picture, and in the right clothes', () => {
+  const role = { d: 'daru', k: 'konbini', s: 'station', c: 'cafe', h: 'hotel' };
+  for (const [id, c] of all) for (const [, her, me, lines] of c.p) if (her || me) for (const [w] of lines) if (role[w]) assert.ok(her.startsWith(role[w]), `${id}: ${w} speaks but ${her} is drawn`);
 });
-test('every real part gives 4 panels and you always speak a recorded line', () => {
-  for (const id of ['MN1', 'MN2', 'MN3']) for (let n = 0; n < 6; n++) { const part = lessonPart(id, n); if (!part) break;
-    const p = fourPanels(part); assert.equal(p.length, 4); assert.ok(p[1].lines.length, `${id}/${n}`);
-    for (const l of p[1].lines) assert.ok(clips(l, 'you').length, `no clip ${l}`); }
-  for (const l of Object.values({ a: 'すごいね', b: 'いいね', c: 'がんばって' })) assert.ok(clips(l, 'daru').length);
-  const t = tripPart('T1', 0); assert.equal(fourPanels(t)[1].lines.length > 0, true);
+test('every comic line, place and person exists on disk', () => {
+  const need = new Set(all.flatMap(([, c]) => c.p.flatMap(([bg, her, me, lines]) => [bgSrc(bg), her && figSrc(her), me && figSrc('me-' + me), ...lines.map(l => comicClip(l[0], l[1]))]))); need.delete('');
+  assert.deepEqual([...need].filter(p => !has(p)), []);
 });
+test('comics render safely', () => { for (const [, c] of all) { const h = comicHtml(c); assert.ok(!/undefined|\{|\}/.test(h)); } });
+test('his pose fits the line, and every pose is drawn', () => {
+  for (const [ja, pose] of [['カードで おねがいします', 'card'], ['ありがとうございます', 'nod'], ['ふくろは いりません', 'decline'], ['ふたりです', 'two'], ['これを ください', 'this'], ['しゃしんを とっても いいですか', 'phone'], ['えきは どこですか', 'speak']]) assert.equal(mePose(ja), pose, ja);
+  for (const p of ['card', 'nod', 'decline', 'two', 'this', 'phone', 'speak', 'stand', 'listen', 'glad', 'think', 'scratch']) assert.ok(has(`assets/cast/me-${p}.webp`), p);
+});
+test('the offline list has every new file', () => { const sw = readFileSync(new URL('sw.js', web), 'utf8'); for (const f of ['js/data/comics.js', 'js/ui/comic.js', 'js/ui/figure.js']) assert.ok(sw.includes(f)); });
