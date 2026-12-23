@@ -278,6 +278,7 @@ body.in-part nav.tabs { display: none; }
 .tmap .sea-t { fill: var(--moss); }
 .tmap .loop { fill: none; stroke: var(--fern); stroke-width: 9; opacity: .35; }
 .tmap .route { fill: none; stroke: var(--moss); stroke-width: 4; stroke-linejoin: round; stroke-dasharray: 2 7; stroke-linecap: round; }
+.tmap .lit { stroke: var(--moss); stroke-width: 5; stroke-linecap: round; }
 .tmap .stn .ring { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5; }
 .tmap .no { font: 800 12px/1 system-ui, sans-serif; fill: var(--ink); }
 .tmap .stn.half .ring { fill: var(--lichen); }
@@ -291,6 +292,13 @@ body.in-part nav.tabs { display: none; }
 .tmap .pin.on .hole { fill: var(--paper); }
 .tmap .pl { font: 600 10.5px/1 system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #F3F1E4; stroke-width: 3.5px; }
 /* Trip-week phrasebook */
+.prep { background: var(--paper); border: var(--o); border-radius: 22px; box-shadow: var(--sh); padding: 12px 14px; display: grid; gap: 10px; }
+.prep h3 { margin: 0; font-size: 18px; font-weight: 900; }
+.prep .pr { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.prep .pr > div { display: grid; gap: 2px; min-width: 0; }
+.prep .pr b { font-size: 16px; font-weight: 900; }
+.prep .pr small { font-size: 13px; font-weight: 700; }
+.prep .btn { min-height: 46px; font-size: 15px; padding: 6px 12px; flex: none; }
 .phr { padding: 12px 14px 40px; display: grid; gap: 12px; color: var(--ink); }
 .phr-bar { display: flex; gap: 10px; flex-wrap: wrap; }
 .phr-bar .btn { flex: 1 1 auto; min-height: 50px; font-size: 16px; }

@@ -28,6 +28,8 @@ export function tokyoMap(trip, scenes) {
   const pins = scenes.map(s => { const p = PIN[s.id]; if (!p) return '';
     return `<g class="pin ${s.on ? 'on' : ''}" transform="translate(${p[0]} ${p[1]})" data-pin="${s.id}" role="button" tabindex="0" aria-label="${esc(s.title)}"><title>${esc(s.title)}</title>
       <path d="M0 0 C-7 -9 -9 -13 -9 -17 A9 9 0 1 1 9 -17 C9 -13 7 -9 0 0Z"/><circle cy="-17" r="3.4" class="hole"/><text y="12" text-anchor="middle" class="pl">${SHORT[s.id]}</text></g>`; }).join('');
+  // Light each route leg once the station it starts from is finished.
+  const lit = STN.slice(0, -1).map(([x, y], i) => { if (trip[i]?.state !== 'on') return ''; const [x2, y2] = STN[i + 1]; return `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" class="lit"/>`; }).join('');
   return `<svg class="tmap" viewBox="0 0 380 440" role="img" aria-label="Map of Tokyo showing your progress">
     <defs><pattern id="wv" width="22" height="10" patternUnits="userSpaceOnUse"><path d="M0 6 q5.5 -5 11 0 t11 0" class="wave"/></pattern></defs>
     <rect width="380" height="440" class="land"/>
@@ -40,7 +42,7 @@ export function tokyoMap(trip, scenes) {
     <text x="352" y="400" text-anchor="middle" class="area sea-t">Tokyo Bay</text>
     <text x="318" y="62" class="area">Sumida</text>
     <path d="${LOOP}" class="loop"/>
-    <polyline points="${route}" class="route"/>
+    <polyline points="${route}" class="route"/>${lit}
     ${pins}${stations}
     <g class="compass" transform="translate(40 410)"><path d="M0 -14 L5 0 L0 -3 L-5 0Z"/><text y="12" text-anchor="middle">N</text></g>
   </svg>`;

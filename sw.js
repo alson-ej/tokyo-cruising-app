@@ -14,7 +14,8 @@ self.addEventListener('fetch', e => {
   const code = u.origin === location.origin && /\.(js|html|css|webmanifest)$|\/$/.test(u.pathname);
   e.respondWith(caches.open(V).then(async c => {
     if (code) { try { const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; } catch { return (await c.match(e.request)) || Response.error(); } }
-    const hit = await c.match(e.request); if (hit) return hit;
+    // Phrasebook audio lives in its own cache so it survives app updates (see js/ui/phrase.js).
+    const hit = (await c.match(e.request)) || (await (await caches.open('tc-audio')).match(e.request)); if (hit) return hit;
     const r = await fetch(e.request); if (r.ok && (r.type === 'basic' || r.type === 'cors')) c.put(e.request, r.clone()); return r;
   }));
 });

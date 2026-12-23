@@ -61,7 +61,7 @@ test('every lesson word has a recorded clip', () => {
   }
 });
 
-test('lesson words all have a Chinese meaning', { todo: 'known gap: 13 lesson words still show English' }, () => {
+test('lesson words all have a Chinese meaning', () => {
   const missing = Object.values(PACKS).flatMap(p => p.words).filter(w => !meaningOf(w.jp)).map(w => w.jp);
   assert.deepEqual(missing, []);
 });

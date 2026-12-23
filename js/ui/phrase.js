@@ -4,6 +4,7 @@ import { WORDS, LINES } from '../data/zh.js';
 import { TRIP_ROLE } from '../core/course.js';
 import { clips } from '../io/voice.js';
 import * as audio from '../io/audio.js';
+import * as asr from '../io/asr.js';
 import { sayLine } from './speak.js';
 import { DARU } from './fx.js';
 import { I, esc } from './icons.js';
@@ -35,7 +36,7 @@ function place(t, i) {
   </details>`;
 }
 
-const CACHE = 'tc3-v7'; // must match the cache name in sw.js
+const CACHE = 'tc-audio'; // kept across app updates: the service worker only clears caches named tc3-*
 
 // Every clip the phrasebook plays, so it can be saved for use without signal.
 export function phraseUrls() {
@@ -53,9 +54,32 @@ export function phraseList(root) {
     <div class="phr">
       <div class="phr-bar"><a class="btn soft" href="#today">Back to Today</a><button class="btn line save">Save audio for offline</button></div>
       <p class="phr-note small" role="status"></p>
+      <section class="prep" aria-label="Before you fly">
+        <h3>Before you fly</h3>
+        <div class="pr"><div><b>Speech check</b><small class="speech-st">Checking…</small></div><button class="btn soft speech-get">Get it now</button></div>
+        <div class="pr"><div><b>Phrasebook audio</b><small class="audio-st">Checking…</small></div></div>
+      </section>
       ${TRIP.map(place).join('')}
     </div>`;
   const note = root.querySelector('.phr-note');
+  const speechSt = root.querySelector('.speech-st'), audioSt = root.querySelector('.audio-st'), speechBtn = root.querySelector('.speech-get');
+  const showSpeech = (text) => { speechSt.textContent = text; };
+  const showAudio = async () => {
+    const urls = phraseUrls(); let saved = 0;
+    if ('caches' in self) {
+      const keys = new Set((await (await caches.open(CACHE)).keys()).map(r => new URL(r.url).pathname));
+      saved = urls.filter(u => keys.has(new URL(u, location.href).pathname)).length;
+    }
+    audioSt.textContent = saved === urls.length ? `All ${urls.length} clips saved on this phone` : `${saved} of ${urls.length} clips saved. Tap “Save audio for offline” on Wi-Fi.`;
+  };
+  showSpeech(asr.isReady() ? 'Ready on this phone' : 'Not ready yet. Get it on Wi-Fi (about 75 MB).');
+  speechBtn.onclick = async () => {
+    speechBtn.disabled = true; showSpeech('Getting it ready… 0%');
+    try { await asr.prepare(p => showSpeech(`Getting it ready… ${p}%`)); showSpeech('Ready on this phone'); }
+    catch { showSpeech('Could not load here. Try again on Wi-Fi.'); }
+    speechBtn.disabled = false;
+  };
+  showAudio();
   root.querySelectorAll('.pb').forEach(b => b.onclick = async () => {
     await audio.unlock();
     b.classList.add('on');
@@ -73,5 +97,6 @@ export function phraseList(root) {
     }
     btn.disabled = false;
     note.textContent = failed ? `${failed} clips could not be saved. Try again on Wi-Fi.` : `${urls.length} clips saved on this phone.`;
+    showAudio();
   };
 }
