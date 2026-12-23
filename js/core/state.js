@@ -8,11 +8,13 @@ import { nextScene } from './scenes.js';
 export const fresh = () => ({ v: 3, name: 'Daru', avatar: 0, music: true, typing: false, path: '', prog: { trip: {}, lesson: {}, kana: {} }, sceneSteps: {}, flags: {}, cards: {}, log: {}, save: null });
 export function migrate(s) {
   const f = fresh(); if (!s || typeof s !== 'object') return f;
+  // Older versions logged a part you left early as 'none'; that isn't a finished part.
+  const log = Object.fromEntries(Object.entries(s.log || {}).map(([d, l]) => [d, l?.done?.includes('none') ? { ...l, done: l.done.filter(x => x !== 'none') } : l]));
   // Anyone who studied before there were two paths was on the Tokyo one. Scenes practised then count as listened to.
-  const studied = Object.keys(s.cards || {}).length || Object.keys(s.scenes || {}).length || Object.values(s.log || {}).some(l => l?.done?.length);
+  const studied = Object.keys(s.cards || {}).length || Object.keys(s.scenes || {}).length || Object.values(log).some(l => l?.done?.length);
   const sceneSteps = { ...(s.sceneSteps || {}) };
   for (const id of Object.keys(s.scenes || {})) sceneSteps[id] ??= { step: 1, days: [], last: '' };
-  return { ...f, ...s, path: s.path || (studied ? 'trip' : ''), prog: { trip: { ...(s.prog?.trip || {}) }, lesson: { ...(s.prog?.lesson || {}) }, kana: { ...(s.prog?.kana || {}) } }, sceneSteps, flags: { ...(s.flags || {}) }, cards: { ...(s.cards || {}) }, log: { ...(s.log || {}) } };
+  return { ...f, ...s, path: s.path || (studied ? 'trip' : ''), prog: { trip: { ...(s.prog?.trip || {}) }, lesson: { ...(s.prog?.lesson || {}) }, kana: { ...(s.prog?.kana || {}) } }, sceneSteps, flags: { ...(s.flags || {}) }, cards: { ...(s.cards || {}) }, log };
 }
 const today = () => day();
 export const dayLog = (s, d = today()) => s.log[d] || { newIds: [], done: [], sec: 0, plan: null };
@@ -58,7 +60,7 @@ export function finish(s, ref, part, results, sec, d = today()) {
   }
   const prog = { trip: { ...s.prog.trip }, lesson: { ...s.prog.lesson }, kana: { ...(s.prog.kana || {}) } };
   if (ref.kind === 'trip' || ref.kind === 'lesson' || ref.kind === 'kana') { const b = prog[ref.kind]; if ((b[ref.unit] || 0) === ref.node) b[ref.unit] = ref.node + 1; }
-  const done = [...new Set([...log.done, partKey(ref)])];
+  const done = ref.kind === 'none' ? log.done : [...new Set([...log.done, partKey(ref)])]; // 'none': left early
   return { ...s, cards, prog, save: null, log: { ...s.log, [d]: { ...log, newIds, done, sec: log.sec + sec } } };
 }
 export function counts(s) {

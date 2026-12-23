@@ -34,6 +34,12 @@ test('old progress moves to the Tokyo path and nothing is lost', () => {
   assert.equal(S.migrate({ v: 3, path: 'zero', cards: { a: {} } }).path, 'zero');
 });
 
+test('a part left early is not a finished part', () => {
+  const s = S.migrate({ v: 3, cards: {}, log: { '2026-12-23': { done: ['none'], newIds: [], sec: 5 } } });
+  assert.equal(s.path, ''); assert.deepEqual(s.log['2026-12-23'].done, []); assert.equal(s.log['2026-12-23'].sec, 5);
+  assert.deepEqual(S.finish(S.fresh(), { kind: 'none' }, {}, [], 3, '2027-01-01').log['2027-01-01'].done, []);
+});
+
 test('Tokyo path: a scene every day, 6 new words, everything ready before the trip', () => {
   let s = { ...S.fresh(), path: 'trip' }, d = '2026-12-28', max = 0;
   for (; d < TRIP_START; d = addDays(d, 1)) {
