@@ -3,13 +3,14 @@
 // Resolves to { results: [{item, firstTry}], complete, sec }.
 import { makeQueue } from '../core/queue.js';
 import * as audio from '../io/audio.js';
-import { answer, showMiss, sayLine, resting } from './speak.js';
+import { answer, showMiss, sayLine, resting, replay } from './speak.js';
 import { bg, place, placeOf, askPlace } from './places.js';
 import { furi, longest } from './ja.js';
 import { lineNote, wire } from './flags.js';
 import { romaji, sameSound } from '../core/kana.js';
 import { oops, right, newRun, DARU } from './fx.js';
 import { I, esc } from './icons.js';
+import { wave, wireWaves } from './wave.js';
 import { key } from '../core/kana.js';
 import { clips, askClip, sayClips } from '../io/voice.js';
 import { realScene } from '../core/course.js';
@@ -56,14 +57,14 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
       const box = document.createElement('div'); box.className = 'ans'; box.innerHTML = resting(); $('.ans').replaceWith(box); // a new box, so a late answer can't write into it
       while (box.nextSibling) box.nextSibling.remove();
       if (note) box.insertAdjacentHTML('afterend', lineNote(note.ja));
-      wire(body); return box;
+      wire(body); wireWaves(body); return box;
     }
     const cut = isTrip && daru ? `<figure class="cut"><img alt="" src="${DARU(outfit, cool ? 'tease' : 'listen')}"><figcaption>${esc(daru)}</figcaption></figure>` : '';
     const dl = !isTrip && daru ? `<div class="dl">${esc(daru)}</div>` : '';
     body.innerHTML = `<section class="drill steady ${cool ? 'cool' : ''}"><div class="panel stg">${bg(spot)}<div class="burst"></div>${cut}
       <div class="talkcol">${dl}${bubbles}</div>${figure('actor', staffPose(role, her))}${figure('meimg', mePic(me))}</div>
       <div class="ans">${resting()}</div>${note ? lineNote(note.ja) : ''}</section>`;
-    wire(body); standBelow(body.querySelector('.panel'));
+    wire(body); wireWaves(body); standBelow(body.querySelector('.panel'));
     return body.querySelector('.ans');
   };
 
@@ -71,12 +72,13 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   function pose(me, her) { if (me) setPose(him(), mePic(me)); if (her) setPose(them(), staffPose(role, her)); }
   // He says it out loud, and the other person takes it in.
   const heSays = (ja, ...a) => { pose(mePose(ja), 'hear'); return talking(him(), sayLine(ja, ...a)); };
+  const again = x => { const b = body.querySelector('.voice.mine'); if (b) b.onclick = () => replay(() => heSays(x.ja)); };
   const wellSaid = ja => { pose(ja ? mePose(ja) : 'glad', 'glad'); nod(them()); };
   const missed = () => pose(isTrip ? 'listen' : 'scratch', 'miss');
 
   return new Promise(resolve => {
     root.querySelector('.x').onclick = () => { quit = true; stopKana(); audio.stop(); onQuit?.(); finish(false); };
-    const finish = complete => { document.body.classList.remove('in-part'); resolve({ results: [...results.values()], complete, sec: Math.round((Date.now() - t0) / 1000) }); };
+    const finish = complete => { resolve({ results: [...results.values()], complete, sec: Math.round((Date.now() - t0) / 1000) }); };
     (async () => {
       try {
         if (part.tip && !quit) await tip(part.tip);
@@ -106,8 +108,8 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
       const s = q.now, x = s.item;
       if (x.type === 'kana') { const v = await kana(x, s.mode); if (quit) return; if (s.mode === 'recall') mark(x, v === 'good'); q.answer(v); if (v === 'good') step(); continue; }
       if (s.mode === 'teach') {
-        const box = panel({ note: x, me: mePose(x.ja), her: 'hear', daru: 'Listen, then say it with me.', bubbles: `<div class="bub me"><small>You say</small><div class="say ${size(x)}" lang="ja">${ruby(x)}</div><div class="mean">${meaning(x)}</div>${x.ex ? `<div class="ex"><span lang="ja">${esc(x.ex[0])}</span> · <span lang="zh-Hans">${esc(x.ex[1])}</span></div>` : ''}</div>` });
-        await heSays(x.ja); if (quit) return;
+        const box = panel({ note: x, me: mePose(x.ja), her: 'hear', daru: 'Listen, then say it with me.', bubbles: `<div class="bub me"><small>You say</small><div class="say ${size(x)}" lang="ja">${ruby(x)}</div><div class="mean">${meaning(x)}</div>${wave(clips(x.ja), 'mine')}${x.ex ? `<div class="ex"><span lang="ja">${esc(x.ex[0])}</span> · <span lang="zh-Hans">${esc(x.ex[1])}</span></div>` : ''}</div>` });
+        await heSays(x.ja); if (quit) return; again(x);
         const r = await answer(box, x, { dunno: false });
         if (quit) return;
         if (r.v === 'good') { right(outfit); wellSaid(); step(); } else { oops(outfit); missed(); await showMiss(box, r, x); await wait(500); }
@@ -122,8 +124,8 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
         else { oops(outfit); missed(); await showMiss(box, r, x); await wait(400); }
         q.answer(r.v);
       } else {
-        const box = panel({ me: mePose(x.ja), her: 'hear', daru: 'One more time, copy me.', bubbles: `<div class="bub me"><small>Say it again</small><div class="say ${size(x)}" lang="ja">${ruby(x)}</div><div class="mean">${meaning(x)}</div></div>` });
-        await heSays(x.ja); if (quit) return;
+        const box = panel({ me: mePose(x.ja), her: 'hear', daru: 'One more time, copy me.', bubbles: `<div class="bub me"><small>Say it again</small><div class="say ${size(x)}" lang="ja">${ruby(x)}</div><div class="mean">${meaning(x)}</div>${wave(clips(x.ja), 'mine')}</div>` });
+        await heSays(x.ja); if (quit) return; again(x);
         const r = await answer(box, x, { dunno: false }); if (quit) return;
         if (r.v === 'good') { right(outfit); wellSaid(); } else { await showMiss(box, r, x); await wait(400); }
         q.answer(r.v);
@@ -173,10 +175,10 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
   async function listenStep(h) {
     let tries = 0;
     while (!quit) {
-      const box = panel({ me: 'listen', her: 'speak', daru: tries ? 'Here are the words. Try again.' : 'Listen to them, then answer.', bubbles: `<div class="bub"><small>${tries ? esc(h.en || '') : 'Listen…'}</small><div class="say s" lang="ja">${tries ? esc(h.ja) : '…？'}</div><button class="link again">${svgc(I.play, 16)} Hear it again</button></div><div class="bub ask me"><small>Answer out loud</small></div>` });
+      const box = panel({ me: 'listen', her: 'speak', daru: tries ? 'Here are the words. Try again.' : 'Listen to them, then answer.', bubbles: `<div class="bub"><small>${tries ? esc(h.en || '') : 'Listen…'}</small><div class="say s" lang="ja">${tries ? esc(h.ja) : '…？'}</div>${wave(clips(h.ja, h.role), 'again')}</div><div class="bub ask me"><small>Answer out loud</small></div>` });
       const ask = () => { pose('listen', 'speak'); return talking(them(), sayLine(h.ja, h.role)); };
-      body.querySelector('.again').onclick = ask;
       await ask(); if (quit) return; pose('stand', 'hear');
+      const b = body.querySelector('.again'); if (b) b.onclick = () => replay(ask);
       const r = await answer(box, h.reply); if (quit) return;
       if (r.v === 'good') { mark(h.reply, tries === 0); right(outfit); wellSaid(h.reply.ja); step(); await wait(NEXT + 150); return; }
       oops(outfit); missed(); tries++; mark(h.reply, false);
@@ -192,9 +194,9 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
     const words = `<div class="say s" lang="ja">${marked(q.q)}</div><div class="mean"><span lang="zh-Hans">${esc(q.zh)}</span></div>`;
     const ask = () => { pose('listen', 'speak'); return talking(them(), audio.sequence([askClip(q)])); };
     while (!quit) {
-      const box = panel({ me: 'listen', her: 'speak', daru: daru(tries ? 'Now with the words.' : 'Just listen. What do they want?'), bubbles: `<div class="bub"><small>${tries ? 'They asked' : 'Listen…'}</small>${tries ? words : '<div class="say s" lang="ja">…？</div>'}<button class="link again">${svgc(I.play, 16)} Hear it again</button></div><div class="bub ask me"><small>Answer out loud</small></div>` });
-      body.querySelector('.again').onclick = ask;
+      const box = panel({ me: 'listen', her: 'speak', daru: daru(tries ? 'Now with the words.' : 'Just listen. What do they want?'), bubbles: `<div class="bub"><small>${tries ? 'They asked' : 'Listen…'}</small>${tries ? words : '<div class="say s" lang="ja">…？</div>'}${wave([askClip(q)], 'again')}</div><div class="bub ask me"><small>Answer out loud</small></div>` });
       await ask(); if (quit) return; pose('stand', 'hear');
+      const b = body.querySelector('.again'); if (b) b.onclick = () => replay(ask);
       r = await answer(box, q.reply); if (quit) return;
       if (r.v === 'good') { right(outfit); wellSaid((r.to || q.reply).ja); break; }
       clean = false; oops(outfit); missed(); if (++tries > 1) break;
@@ -204,7 +206,8 @@ export function runPart(root, part, { outfit = 'a', ref = null, onQuit } = {}) {
     mark({ id: q.id, ask: q.ask }, clean); step();
     const ok = r.v === 'good', a = (ok && q.answers.find(x => x.show === r.to?.show)) || q.answers[0], more = q.answers.filter(x => x !== a).slice(0, 3); // your own answer, if it was a full one
     const box = panel({ me: ok ? 'glad' : 'listen', her: ok ? 'glad' : 'hear', daru: daru(ok ? 'They got it!' : 'Say this next time.'), bubbles: `<div class="bub"><small>They asked</small>${words}</div><div class="bub me"><small>${ok ? 'A good answer' : 'You can say'}</small><div class="say s" lang="ja">${marked(a.show)}</div></div>` });
-    box.innerHTML = `${more.length ? `<div class="also"><small>These work too</small>${more.map(x => `<span lang="ja">${marked(x.show)}</span>`).join('')}</div>` : ''}<p class="cn">Chinese not checked yet.</p><button class="btn wide go">Next</button>`;
+    box.innerHTML = `${more.length ? `<div class="also"><small>These work too</small>${more.map(x => `<span lang="ja">${marked(x.show)}</span>`).join('')}</div>` : ''}<p class="cn">Chinese not checked yet.</p><div class="after"><button class="k hear"><i>${I.sound}</i>Hear it</button><button class="btn go">Next</button></div>`;
+    box.querySelector('.hear').onclick = () => audio.sequence(sayClips(a));
     window.scrollTo(0, document.documentElement.scrollHeight); // on a short phone the answer would sit under the sheet
     const next = new Promise(res => { box.querySelector('.go').onclick = res; });
     if (!ok) audio.sequence(sayClips(a));

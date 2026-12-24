@@ -11,6 +11,14 @@ export async function unlock() {
   if (c.state !== 'running') await c.resume().catch(() => {});
 }
 const load = url => { if (!cache.has(url)) cache.set(url, fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then(b => ctx().decodeAudioData(b)).catch(e => { cache.delete(url); throw e; })); return cache.get(url); };
+// How loud a clip is, in steps of 40 ms, and its length. seg as in play().
+export async function shape(url, seg = null) {
+  const b = await load(url), x = b.getChannelData(0), sr = b.sampleRate, a = Math.floor((seg?.[0] || 0) * sr), z = seg?.[1] ? Math.min(x.length, a + Math.floor(seg[1] * sr)) : x.length, w = Math.floor(sr * .04), loud = [];
+  for (let i = a; i < z; i += w) { let s = 0, n = 0; for (let j = i; j < Math.min(z, i + w); j += 4) { s += x[j] * x[j]; n++; } loud.push(Math.sqrt(s / (n || 1))); }
+  return { loud, sec: (z - a) / sr };
+}
+let heard = () => {}; // told (clip, seconds played so far) when a clip starts, and (null) when it ends
+export const onPlay = f => { heard = f; };
 export const warm = urls => urls.filter(Boolean).forEach(u => load(u).catch(() => {}));
 export function stop() { turn++; if (cur) { try { cur.stop(); } catch { /* ended */ } cur = null; } }
 // Play a clip; resolves when it ends (or is stopped). seg = [start, len] inside a packed file.
@@ -21,7 +29,8 @@ export async function play(url, { rate = 1, seg = null } = {}) {
     if (ctx().state !== 'running') ctx().resume().catch(() => {}); // the phone can pause sound when the mic opens
     const s = ctx().createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; s.connect(ctx().destination); cur = s;
     const [st, len] = seg || [0, 0];
-    return await new Promise(ok => { s.onended = () => ok(me === turn); len ? s.start(0, st, len) : s.start(0, st); });
+    const t0 = ctx().currentTime; heard({ url, seg }, () => (ctx().currentTime - t0) * rate);
+    return await new Promise(ok => { s.onended = () => { if (cur === s || me !== turn && !cur) heard(null); ok(me === turn); }; len ? s.start(0, st, len) : s.start(0, st); });
   } catch { return false; }
 }
 export async function sequence(list, gap = 350) { for (const x of list) { const ok = await play(x.url, x); if (!ok) return false; await new Promise(r => setTimeout(r, gap)); } return true; }

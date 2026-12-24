@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2F4A37">
+<meta name="theme-color" content="#DFE8CE">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Cruising">
+<script>/* light or dark before the first paint; js/ui/look.js takes over */ (l => { document.documentElement.dataset.theme = l === "dark" || (l !== "light" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; })((() => { try { return localStorage.getItem("tc-look"); } catch { return ""; } })());</script>
 <title>Tokyo Cruising</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/ipaexm.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/mplus-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/look.css">
 </head>
 <body>
 <div id="app"><main id="main" tabindex="-1"></main><nav class="tabs" aria-label="Sections"></nav></div>

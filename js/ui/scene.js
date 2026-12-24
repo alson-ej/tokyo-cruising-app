@@ -3,7 +3,8 @@ import * as audio from '../io/audio.js';
 import { realClip } from '../io/voice.js';
 import { REAL } from '../data/real.js';
 import * as SC from '../core/scenes.js';
-import { answer, resting } from './speak.js';
+import { answer, resting, replay } from './speak.js';
+import { wave, wireWaves } from './wave.js';
 import { bg, place, SCENE, lights, wins } from './places.js';
 import { right, newRun, oops } from './fx.js';
 import { I, esc } from './icons.js';
@@ -35,7 +36,7 @@ export function playStage(box, sc, onEnd, auto = true) {
   audio.warm(sc.lines.map((_, i) => realClip(sc.id, i).url));
   const show = i => { const [w, ja, en] = sc.lines[i], y = w === 'y'; setProg(box, i);
     if (y) { setPose(him, mePic(mePose(SC.target(ja).ja))); setPose(her, look(sc, first[0], 'calm')); } else { setPose(her, look(sc, w, 'talk')); setPose(him, mePic('listen')); }
-    talk.innerHTML = `<button class="bub ${y ? 'me' : 'them'}" aria-label="Hear it again"><small>${who(sc, w)}</small>${line3(ja, en)}</button>`;
+    talk.innerHTML = `<button class="bub ${y ? 'me' : 'them'}" aria-label="Hear it again"><small>${who(sc, w)}</small>${line3(ja, en)}${wave([realClip(sc.id, i)], '', 'span')}</button>`; wireWaves(talk);
     return talking(y ? him : her, audio.play(realClip(sc.id, i).url)); };
   const run = async from => { const me = ++turn; for (let i = from; i < sc.lines.length; i++) {
       talk.dataset.i = i; const ok = await show(i); if (!alive || me !== turn) return; if (!ok) { await wait(1500); if (!alive || me !== turn) return; }
@@ -47,7 +48,7 @@ export function playStage(box, sc, onEnd, auto = true) {
 }
 
 export const sceneState = (st, id) => { const p = SC.progress(st, id); return SC.isReady(st, id) ? 'Ready' : p.days.length ? 'One more day' : p.step ? `Step ${p.step + 1}` : 'New'; };
-export const sceneCards = st => `<div class="pg">${REAL.map(sc => { const p = SC.progress(st, sc.id), on = SC.isReady(st, sc.id); return `<button class="pan scene ${on ? 'ready' : ''}" data-id="${sc.id}">${bg(SCENE[sc.id], on ? 'lit' : p.step || p.days.length ? 'on' : 'new')}<small class="st">${sceneState(st, sc.id)}</small><span class="t">${esc(sc.title)}</span></button>`; }).join('')}</div>`;
+export const sceneCards = st => `<div class="pg">${REAL.map(sc => { const p = SC.progress(st, sc.id), on = SC.isReady(st, sc.id), s = sceneState(st, sc.id); return `<button class="spot scene ${on ? 'lit' : ''}" data-grow data-id="${sc.id}"><span class="fr">${bg(SCENE[sc.id], on ? 'lit' : p.step || p.days.length ? 'on' : 'new')}<span class="chip ${on ? 'ready' : ''}">${on ? '✓ ' : ''}${s}</span></span><b>${esc(sc.title)}</b></button>`; }).join('')}</div>`;
 
 let kill = () => {};
 export const leaveScene = () => { kill(); kill = () => {}; };
@@ -104,9 +105,10 @@ export function sceneView(root, id, wanted, { getState, onBack, onResult }) {
     for (let i = 0; i < sc.lines.length; i++) {
       const [w, ja] = sc.lines[i], theirs = w !== 'y'; setProg(box, i); if (theirs) last = sc.lines[i];
       const L = last || sc.lines.find(l => l[0] !== 'y');
-      const them = last ? `<div class="bub them"><small>${who(sc, last[0])}</small><div class="say s" lang="ja">${blind ? '<span class="hid">♪ ♪ ♪</span>' : esc(last[1])}</div></div>` : '';
+      const them = last ? `<div class="bub them"><small>${who(sc, last[0])}</small><div class="say s" lang="ja">${blind ? '<span class="hid">♪ ♪ ♪</span>' : esc(last[1])}</div>${wave([realClip(id, sc.lines.indexOf(last))], 'again')}</div>` : '';
       setPose(img, look(sc, L[0], theirs ? 'talk' : 'calm')); setPose(him, mePic(theirs ? 'listen' : 'stand')); // the person stays, only the words change
-      if (theirs || !them0.innerHTML) them0.innerHTML = them;
+      if (theirs || !them0.innerHTML) { them0.innerHTML = them; wireWaves(them0); }
+      const ag = them0.querySelector('.again'); if (ag) ag.onclick = theirs ? null : () => replay(() => talking(img, audio.play(realClip(id, sc.lines.indexOf(L)).url)));
       yours.innerHTML = `${theirs ? '' : `<div class="bub me ask"><small>Your line, in Japanese</small><div class="mean big" lang="zh-Hans">${blind ? '<button class="link hint">Show a hint</button>' : esc(zhOf(ja))}</div></div>`}`;
       foot.innerHTML = `<div class="ans">${resting(theirs ? 'Listen…' : '')}</div>${!theirs && !blind ? lineNote(ja) : ''}`;
       wire(box);

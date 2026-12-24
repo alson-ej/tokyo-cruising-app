@@ -7,7 +7,7 @@ import { nextScene } from './scenes.js';
 import { unlocked, saveAsks, ASK_N } from './ask.js';
 import { TRIP_END } from './dates.js';
 
-export const fresh = () => ({ v: 3, name: 'Daru', avatar: 0, music: true, typing: false, backup: '', path: '', prog: { trip: {}, lesson: {}, kana: {} }, sceneSteps: {}, asks: {}, flags: {}, cards: {}, log: {}, save: null });
+export const fresh = () => ({ v: 3, name: 'Daru', avatar: 0, music: true, typing: false, look: 'auto', backup: '', path: '', prog: { trip: {}, lesson: {}, kana: {} }, sceneSteps: {}, asks: {}, flags: {}, cards: {}, log: {}, save: null });
 export function migrate(s) {
   const f = fresh(); if (!s || typeof s !== 'object') return f;
   // Older versions logged a part you left early as 'none'; that isn't a finished part.

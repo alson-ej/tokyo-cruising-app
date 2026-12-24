@@ -5,6 +5,7 @@ export const DARU = (outfit, pose) => `assets/daru/${outfit}/${pose}.webp`;
 export function pop(outfit, pose, ms = 1400) {
   document.querySelectorAll('.pop').forEach(e => e.remove());
   const img = Object.assign(new Image(), { src: DARU(outfit, pose), className: 'pop', alt: '' });
+  const panel = document.querySelector('.panel.stg'); if (panel) img.style.bottom = `${Math.max(0, innerHeight - panel.getBoundingClientRect().bottom)}px`; // her feet on the edge of the stage
   document.body.append(img); clearTimeout(popT);
   popT = setTimeout(() => { img.classList.add('out'); setTimeout(() => img.remove(), 320); }, ms);
 }
